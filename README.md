@@ -10,7 +10,7 @@ A pixel-art cat that lives on top of your Windows taskbar. It naps, climbs your 
 
 **[Download it for Windows](https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe)**, as one `.exe` that needs nothing else. Put it somewhere it can stay, as **Start with Windows** remembers where it is, and open it.
 
-Free and open source, under the [MIT licence](#licence). Windows only for now, with Linux and Mac planned.
+Free and open source, under the [MIT licence](#licence). Windows only for now, with Linux planned.
 
 It isn't signed yet, so Windows may say that it protected your PC. If you're happy to go on, choose **More info**, then **Run anyway**. If Smart App Control blocks it, run it from the source instead, as below.
 

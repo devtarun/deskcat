@@ -2,7 +2,7 @@
 
 This file provides guidance to coding agents, and to anyone else, working with the code in this repository. `CLAUDE.md` only points here.
 
-deskcat is a pixel-art cat that lives on top of the Windows taskbar. It runs on Windows only so far (Linux and macOS are being worked towards), with Python 3.14 and the standard library only (tkinter + ctypes): there is nothing to install, and nothing to build unless you want `deskcat.exe`.
+deskcat is a pixel-art cat that lives on top of the Windows taskbar. It runs on Windows only so far (Linux is being worked towards), with Python 3.14 and the standard library only (tkinter + ctypes): there is nothing to install, and nothing to build unless you want `deskcat.exe`.
 
 ## Commands
 

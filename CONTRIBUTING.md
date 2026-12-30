@@ -30,7 +30,7 @@ You need Windows and Python 3.14. There is nothing to install.
 
 - **Standard library only.** Please don't add packages.
 - **Keep `brain.py` and `sprites.py` free of Tk and Windows calls.** The tests and the landing page depend on it.
-- **Ask the system only through `deskcat/desktop`.** That is what will let the cat live on Linux and macOS.
+- **Ask the system only through `deskcat/desktop`.** That is what will let the cat live on Linux.
 - **Keep pranks reversible**, and give them a switch in the menu.
 - **Never take the user's typing.** The cat must not keep the keyboard focus.
 - **Nothing leaves the PC** unless the user has chosen it.

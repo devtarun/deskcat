@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>deskcat</title>
+    <meta
+      name="claude:search"
+      content="Landing page for deskcat, a pixel-art cat that lives on the Windows taskbar. A playable version of the cat walks along the bottom of the page: visitors pet it, pick it up, throw its ball, double-click it to ask for a reminder or a focus session, and change its coat, then read what it does and how to run it. Blue-sky pixel desktop with hills. Also known as a desktop pet, taskbar cat or neko."
+    />
+    <meta
+      name="description"
+      content="A pixel-art cat that lives on top of your Windows taskbar. It naps, climbs your windows, brings your reminders, and tells you when your build is done."
+    />
+    <!-- What is shown with a link to this page -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://devtarun.github.io/deskcat/" />
+    <meta property="og:title" content="deskcat, a cat for your Windows taskbar" />
+    <meta
+      property="og:description"
+      content="It naps, climbs your windows, plays fetch, and tells you when your build is done. Play with it on the page."
+    />
+    <meta property="og:image" content="https://devtarun.github.io/deskcat/social.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="A pixel-art cat on a taskbar, with a speech bubble: npm test, done in 4m 12s" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="art/house.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Pixelify+Sans:wght@500;600&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header id="home" class="hero">
+      <canvas class="paper" data-sky="day" aria-hidden="true"></canvas>
+      <div class="top wrap">
+        <b>deskcat</b
+        ><a href="https://github.com/devtarun/deskcat">Source on GitHub</a>
+      </div>
+      <div class="intro wrap">
+        <div>
+          <h1>A small cat for the top of your taskbar</h1>
+          <p>
+            It naps, climbs your windows, bats your icons about, and tells you
+            when your build is done or it's time to call mum. For Windows, with
+            Linux and Mac coming soon.
+          </p>
+          <p class="go">
+            <a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe">Download for Windows</a>
+            <a class="other" href="#get">Other ways to get it</a>
+          </p>
+          <p class="hint">
+            There's one at the bottom of this page, too. Pet the cat, pick it
+            up, throw the ball, or double-click the cat and ask for something.
+          </p>
+        </div>
+        <div
+          class="terminal"
+          aria-label="A terminal window showing a finished test run"
+        >
+          <div class="bar">
+            <span>Terminal</span><i class="min"></i><i class="max"></i
+            ><i class="shut"></i>
+          </div>
+          <pre>PS C:\work&gt; python -m pytest
+
+tests\test_brain.py ..........
+tests\test_windows.py ........
+
+18 passed in 252.11s (0:04:12)
+PS C:\work&gt; <span class="caret"></span></pre>
+        </div>
+      </div>
+      <div class="things" aria-hidden="true">
+        <img class="food" src="art/food.png" alt="" /><img
+          class="water"
+          src="art/water.png"
+          alt=""
+        />
+        <img class="house" src="art/house.png" alt="" />
+        <div class="tree">
+          <img src="art/tree.png" alt="" /><canvas
+            width="48"
+            height="24"
+          ></canvas>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section id="tricks" class="cream">
+        <div class="wrap">
+          <h2>A cat with its own plans</h2>
+          <p class="lead">
+            Nobody tells a cat what to do next. It picks, depending on how tired
+            it is, what's open, and where your cursor went.
+          </p>
+          <div class="shelf">
+            <article data-for="nap">
+              <div class="spot">
+                <i class="cat" data-f="sleep0 sleep1" data-ms="1000"></i>
+              </div>
+              <h3>Sleeps on the job</h3>
+              <p>
+                <span data-fact="away">Three minutes</span> without you and the
+                cat nods off. After eleven at night, sooner.
+              </p>
+            </article>
+            <article data-for="climb">
+              <div class="spot">
+                <i
+                  class="cat"
+                  data-f="climb0 climb1 climb2 climb3"
+                  data-ms="170"
+                ></i>
+              </div>
+              <h3>Climbs your windows</h3>
+              <p>
+                Along the top or the bottom edge. Drag the window and the cat
+                rides it.
+              </p>
+            </article>
+            <article data-for="prank">
+              <div class="spot">
+                <i class="cat" data-f="bat0 bat1 bat2 bat3" data-ms="150"></i>
+              </div>
+              <h3>Presses minimise</h3>
+              <p>Some cat has worked out what that button does.</p>
+            </article>
+            <article data-for="icon icons">
+              <div class="spot">
+                <i
+                  class="cat"
+                  data-f="fish0 fish1 fish2 fish3"
+                  data-ms="130"
+                ></i>
+              </div>
+              <h3>Fishes for icons</h3>
+              <p>Hooks one out of the taskbar, plays with it, puts it back.</p>
+            </article>
+            <article data-for="ball furniture">
+              <div class="spot">
+                <i
+                  class="cat"
+                  data-f="run0 run1 run2 run3 run4 run5 run6 run7"
+                  data-ms="70"
+                ></i>
+              </div>
+              <h3>Plays fetch</h3>
+              <p>Throw the ball, and it comes back to your cursor.</p>
+            </article>
+            <article data-for="hunt">
+              <div class="spot">
+                <i
+                  class="cat"
+                  data-f="crouch0 crouch1 crouch2 crouch3"
+                  data-ms="120"
+                ></i>
+              </div>
+              <h3>Hunts your cursor</h3>
+              <p>Wiggle it nearby and see what happens.</p>
+            </article>
+            <article data-for="eat drink">
+              <div class="spot">
+                <i
+                  class="cat"
+                  data-f="eat0 eat1 eat2 eat3 eat0 eat1 eat2 eat3 eat0 eat0 eat0"
+                  data-ms="110"
+                ></i
+                ><img class="dish" src="art/food.png" alt="" />
+              </div>
+              <h3>Eats on request</h3>
+              <p>
+                Fill the bowl and the cat comes running. Or pick Eat or Drink
+                from the menu.
+              </p>
+            </article>
+            <article data-for="belly">
+              <div class="spot">
+                <i
+                  class="cat"
+                  data-f="belly0 belly1 belly2 belly3"
+                  data-ms="160"
+                ></i>
+              </div>
+              <h3>Wants a belly rub</h3>
+              <p>
+                Click the cat <span data-fact="flop">five</span> times, quickly.
+                Then keep rubbing.
+              </p>
+            </article>
+            <article data-for="scratch">
+              <div class="spot" style="--off: -8.5">
+                <div class="tree">
+                  <img src="art/tree.png" alt="" /><canvas
+                    width="48"
+                    height="24"
+                  ></canvas>
+                </div>
+                <i
+                  class="cat"
+                  data-f="scratch0 scratch1 scratch2 scratch3 scratch4 scratch5 scratch6 scratch7"
+                  data-ms="75"
+                ></i>
+              </div>
+              <h3>Scratches the post</h3>
+              <p>
+                Better that than the sofa. Move the tree halfway through and you
+                break a heart.
+                At home you can build a taller one, layer by layer.
+              </p>
+            </article>
+            <article data-for="dangle">
+              <div class="spot" style="--off: 0.75">
+                <div class="tree">
+                  <img src="art/tree.png" alt="" /><canvas
+                    width="48"
+                    height="24"
+                  ></canvas>
+                </div>
+                <i
+                  class="cat"
+                  data-f="reach0 reach0 reach0 reach0 reach0 reach0 reach1 reach2 reach3 reach0 reach0 reach0"
+                  data-ms="130"
+                ></i>
+              </div>
+              <h3>Bats the hanging ball</h3>
+              <p>It swings on a real bit of rope. Fling it and the cat joins in.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="ask" class="gold">
+        <div class="wrap">
+          <h2>Double-click the cat and ask</h2>
+          <p class="lead">
+            A small box opens. Type what you want in plain words, and the line
+            underneath shows what the cat understood. The cat on this page takes
+            reminders and focus sessions, too.
+          </p>
+          <div class="errands">
+            <article>
+              <div class="stage">
+                <div
+                  class="askbox"
+                  role="img"
+                  aria-label="The box, with call mum at 5 typed in it"
+                >
+                  <b>What can I do for you?</b
+                  ><span class="typed"
+                    ><span id="typed" data-fact="typed">call mum at 5</span
+                    ><i class="caret"></i></span
+                  ><small id="heard" data-fact="heard"
+                    >Today, 5:00 PM: call mum</small
+                  >
+                </div>
+                <i
+                  class="cat"
+                  data-f="look0-1 look0-1 look0-1 blink"
+                  data-ms="800"
+                ></i>
+              </div>
+              <h3>Understands times</h3>
+              <p>
+                &ldquo;In 20 min&rdquo;, &ldquo;tomorrow 9:30am&rdquo;,
+                &ldquo;on friday at 10&rdquo;. If something is missing, the cat
+                asks for it. It's all worked out on your PC.
+              </p>
+            </article>
+            <article>
+              <div class="stage">
+                <div class="bubble">
+                  Call mum<span class="good">5:00 PM</span
+                  ><span class="choice" data-fact="later"
+                    >10 minutes later</span
+                  >
+                </div>
+                <i
+                  class="cat"
+                  data-f="alert alert look00 look00 look1-1 blink"
+                  data-ms="700"
+                  ><img class="note" src="art/letter.png" alt=""
+                /></i>
+              </div>
+              <h3>Brings your reminders</h3>
+              <p>
+                The cat holds up a note, wherever it is, and waits until you
+                click it. If the PC was off at the time, you hear when you're
+                back, and that it's late.
+              </p>
+            </article>
+            <article>
+              <div class="stage indoors">
+                <img
+                  src="art/focus.png"
+                  alt="The house, with a bar on the roof showing the time left"
+                /><i class="cat" data-f="den0 den1" data-ms="1200"></i>
+              </div>
+              <h3>Lets you focus</h3>
+              <p>
+                Say &ldquo;focus for 50 min&rdquo; and the cat goes to bed,
+                while a bar on the roof counts down. Only reminders and Claude's
+                questions still get through. Afterwards the cat suggests a
+                break.
+              </p>
+            </article>
+            <article>
+              <div class="stage">
+                <div class="bubble shut answer">
+                  How do I undo my last commit?<span
+                    >Run git reset --soft HEAD~1. The commit goes, and your
+                    changes stay, ready to commit again.</span
+                  ><span class="choice">Copy</span
+                  ><i class="x" aria-hidden="true"></i>
+                </div>
+                <i
+                  class="cat"
+                  data-f="alert alert look00 look1-1 look00 blink"
+                  data-ms="700"
+                  ><img class="note" src="art/letter.png" alt=""
+                /></i>
+              </div>
+              <h3>Asks an AI for you</h3>
+              <p>
+                Turn on Answers in the menu, and other questions go to an AI you
+                already have: Ollama or LM Studio on your own PC, or Claude. It
+                can only answer or set a reminder or focus session, and it's off
+                until you choose one.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="errands" class="sky">
+        <div class="wrap">
+          <h2>Now and then, a useful cat</h2>
+          <div class="errands">
+            <article data-for="messages">
+              <div class="stage">
+                <div class="bubble shut">
+                  pytest<span class="good">✓ done in 4m 12s</span
+                  ><i class="x" aria-hidden="true"></i>
+                </div>
+                <i
+                  class="cat"
+                  data-f="look00 look00 look1-1 look00 blink"
+                  data-ms="700"
+                ></i>
+              </div>
+              <h3>Tells you when commands finish</h3>
+              <p>
+                Anything over <span data-fact="command">30 seconds</span>, in
+                any terminal, pass or fail. There's no wrapper to remember. It
+                works for Claude Code, too, including when it needs your
+                permission.
+              </p>
+            </article>
+            <article>
+              <div class="stage">
+                <div class="window" aria-hidden="true">
+                  <div class="bar"><span>Terminal</span></div>
+                </div>
+                <div class="bubble shut">
+                  Claude: my-app<span class="good">✓ finished in 53s</span
+                  ><i class="x" aria-hidden="true"></i>
+                </div>
+                <i
+                  class="cat"
+                  data-f="look0-1 look0-1 look1-1 blink"
+                  data-ms="700"
+                ></i>
+              </div>
+              <h3>Click, and you're back there</h3>
+              <p>
+                Click the message and the window it came from comes to the
+                front, even if it was minimised. The little cross just sends the
+                message away.
+              </p>
+            </article>
+            <article data-for="downloads">
+              <div class="stage">
+                <div class="bubble shut">
+                  holiday-photos.zip<span class="good"
+                    >✓ downloaded in 3m 20s</span
+                  ><i class="x" aria-hidden="true"></i>
+                </div>
+                <i
+                  class="cat"
+                  data-f="alert alert look00 look1-1 look00 blink"
+                  data-ms="650"
+                  ><img class="note" src="art/letter.png" alt=""
+                /></i>
+              </div>
+              <h3>Waits for your downloads</h3>
+              <p>
+                When Chrome finishes one that took
+                <span data-fact="download">10 seconds</span> or more, the cat
+                brings you its name. Click it to see the file in its folder. You
+                choose which folder to watch.
+              </p>
+            </article>
+            <article>
+              <div class="stage">
+                <div class="bubble files">
+                  <small>Drag things out to where you want them</small
+                  ><span>invoice-march.pdf</span
+                  ><span>screenshots + 4 more</span
+                  ><span>logo-final-v3.png</span>
+                </div>
+                <img
+                  class="px"
+                  src="art/stash.png"
+                  alt="The house, with papers leaning on the wall"
+                />
+              </div>
+              <h3>Minds your files</h3>
+              <p>
+                Drop files or folders on the cat, the tree or the house, then
+                drag them out in another app. The cat only remembers where they
+                are;
+                nothing is moved or copied until you do it.
+              </p>
+            </article>
+            <article data-for="mood">
+              <div class="stage">
+                <div class="bubble">
+                  PC working hard: 91%<span class="bad">! mostly chrome</span>
+                </div>
+                <i class="cat" data-f="pant0 pant1" data-ms="150"></i>
+              </div>
+              <h3>Feels what your PC feels</h3>
+              <p>
+                When the processor is struggling the cat pants, and names the
+                program to blame. When the battery is down to
+                <span data-fact="low">20%</span> the cat sits by the food bowl
+                until you plug in.
+              </p>
+            </article>
+            <article data-for="thirst">
+              <div class="stage">
+                <div class="bubble">
+                  Time for a drink<span
+                    >Have some water, then click the bowl</span
+                  >
+                </div>
+                <i
+                  class="cat"
+                  data-f="alert alert look11 look11 blink"
+                  data-ms="600"
+                ></i
+                ><img
+                  class="px bowl"
+                  src="art/empty.png"
+                  alt="An empty water bowl"
+                />
+              </div>
+              <h3>The water bowl is your glass</h3>
+              <p>
+                It empties over <span data-fact="glass">two hours</span> at the
+                computer, and only while you're there. Fill your glass, then the
+                bowl.
+              </p>
+            </article>
+            <article data-for="breaks">
+              <div class="stage">
+                <div class="bubble">
+                  Time to stretch<span>You've been here for over an hour</span>
+                </div>
+                <i class="cat" data-f="stretch0 stretch1 stretch0 stretch1 happy" data-ms="700"></i>
+              </div>
+              <h3>Shows you how to stretch</h3>
+              <p>
+                After <span data-fact="stiff">an hour</span> without a break the
+                cat does a good long stretch, or walks to the edge of the screen
+                and looks at you. Get up for a few minutes and it's happy.
+              </p>
+            </article>
+            <article>
+              <div class="stage">
+                <div class="bubble">
+                  Backup done<span class="good">✓ 1,204 files in 3 minutes</span>
+                </div>
+                <i class="cat" data-f="alert alert look00 look1-1 look00 blink" data-ms="600"></i>
+              </div>
+              <h3>Speaks for your scripts</h3>
+              <p>
+                One command lets a script, a scheduled job or an AI agent say
+                something through the cat, or have it do a trick. For agents
+                there is an MCP server.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="coats" class="red">
+        <div class="wrap">
+          <h2>Pick a coat</h2>
+          <p class="lead">
+            Try one on. The cat on this page changes with it.
+          </p>
+          <div
+            class="coats"
+            id="coatlist"
+            role="group"
+            aria-label="Coats"
+          ></div>
+        </div>
+      </section>
+
+      <section id="manners" class="cream">
+        <div class="wrap split">
+          <div>
+            <h2>Naughty, with limits</h2>
+            <dl>
+              <dt>Every prank can be undone</dt>
+              <dd>
+                The cat minimises windows and never closes them, and leaves the
+                one you're busy in alone. The taskbar icon it plays with is a
+                copy; the real one stays put.
+              </dd>
+              <dt>Stays out of your typing</dt>
+              <dd>
+                Pet the cat, carry it about or throw the ball, and the keyboard
+                stays with what you're writing. It is only borrowed
+                for the menu, and the box you open to ask something.
+              </dd>
+              <dt>Doesn't go online unless you say so</dt>
+              <dd>
+                Out of the box, nothing leaves your PC. Turn on Answers and the
+                cat can put your questions to an AI you already have: Ollama or LM
+                Studio, which stay on your PC, or Claude, which doesn't.
+                Settings live in one file on your PC. Reports of a command stop
+                at its first option, so a password there is
+                never shown.
+              </dd>
+              <dt>You can say no</dt>
+              <dd>
+                Right-click the cat and switch off whatever you'd rather it didn't do.
+              </dd>
+            </dl>
+          </div>
+          <div
+            class="menu"
+            role="img"
+            aria-label="The cat's menu, with a switch for each habit"
+          >
+            <!-- menu -->
+      <div class="panel"><p class="tabs"><span>Play</span><span>Looks</span><b>Tells you</b><span>Settings</span></p><p>Tell me when</p><ul class="switches"><li class="on">It is time to drink water<li class="on">It is time to stretch<li class="on">The PC is struggling<li class="on">A download is done<li class="on">A long command ends<li>Claude Code is done<li>Codex is done</ul><ul class="lines"><li>Downloads folder: Downloads<i>Change</i></ul></div>
+      <div class="panel"><p class="tabs"><span>Play</span><span>Looks</span><span>Tells you</span><b>Settings</b></p><p>On my desktop, the cat may</p><ul class="switches"><li class="on">Climb on windows<li class="on">Minimise windows<li class="on">Play with taskbar icons<li class="on">Keep a house, toys and bowls</ul><p>Answers come from</p><ul class="choices"><li class="on">Off</ul></div>
+      <!-- /menu -->
+          </div>
+        </div>
+      </section>
+
+      <section id="get" class="dusk">
+        <canvas class="paper" data-sky="dusk" aria-hidden="true"></canvas>
+        <div class="wrap">
+          <h2>Bring a cat home</h2>
+          <p class="lead">
+            You need Windows for now. Linux and Mac support is coming soon.
+          </p>
+          <ol>
+            <li>
+              <h3>Download the cat</h3>
+              <p><a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe">Download for Windows</a></p>
+              <p>
+                One file of about 11 MB. There's nothing else to install.
+              </p>
+            </li>
+            <li>
+              <h3>Open it</h3>
+              <p>
+                Put the file somewhere it can stay, and open it. A cat turns up
+                on your taskbar. Windows may warn you first, as the file isn't
+                signed yet.
+              </p>
+            </li>
+            <li>
+              <h3>Have it there every day</h3>
+              <p>
+                Right-click the cat and switch on Start with Windows, under
+                Settings. To see the cat off, choose Goodbye there.
+              </p>
+            </li>
+          </ol>
+          <div class="source">
+            <h3>Or have your AI do it</h3>
+            <p>
+              Paste this into Claude Code or Codex. It installs the cat, and
+              connects it, so that it can tell you when your AI is done or needs
+              you.
+            </p>
+            <div class="code">
+              <code id="prompt">Install deskcat, a pixel-art cat for the Windows taskbar, and connect it to yourself.
+Source: https://github.com/devtarun/deskcat (free and open source, MIT licence)
+
+1. Check that this is Windows. If it isn't, stop and tell me.
+2. Download these two files into a new temporary folder, and check that the SHA-256 matches. If it doesn't, delete them, stop and tell me.
+   https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe
+   https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe.sha256
+   The .exe isn't signed. If Windows or an antivirus blocks it, stop and tell me what it said. Don't switch off any protection or work around it.
+3. In PowerShell, run the file you downloaded with: install | Out-String
+   This copies it to %LOCALAPPDATA%\Programs\deskcat, adds it to the Start menu and lets the cat out. Without "| Out-String", PowerShell doesn't wait for it or show what it says, so add that to every command here.
+4. From now on use the installed copy: &amp; "$env:LOCALAPPDATA\Programs\deskcat\deskcat.exe"
+   Run it with "connect claude" if you are Claude Code, or "connect codex" if you are Codex. It prints everything it changes: show me that.
+5. Ask me whether the cat should come out whenever I sign in to Windows. Only if I say yes, run it with: autostart on
+6. Run it with: say "Hello" "I'm connected"
+7. Delete the files you downloaded. Then tell me to restart you, and in Codex also to type /hooks and trust deskcat's. Tell me that I can undo all of this by choosing Goodbye in the cat's menu and running the installed copy with: uninstall</code
+              ><button data-copies="prompt" type="button">Copy</button>
+            </div>
+          </div>
+          <div class="source">
+            <h3>Or run it from the source</h3>
+            <p>
+              It's the same cat. With
+              <a href="https://www.python.org/downloads/windows/">Python 3.14</a>
+              and nothing else, fetch it and double-click <code>run.pyw</code>.
+            </p>
+            <div class="code">
+              <code id="clone"
+                >git clone https://github.com/devtarun/deskcat.git</code
+              ><button data-copies="clone" type="button">Copy</button>
+            </div>
+          </div>
+        </div>
+        <footer class="wrap">
+          <b>deskcat</b
+          ><a href="https://github.com/devtarun/deskcat">Source on GitHub</a
+          ><a href="#home">Back to the top</a>
+        </footer>
+      </section>
+    </main>
+
+    <canvas id="ball" width="10" height="10" aria-hidden="true"></canvas>
+    <div id="cat">
+      <i class="cat"></i
+      ><canvas id="me" width="56" height="54" aria-hidden="true" hidden></canvas
+      ><button id="pet" type="button" aria-label="Pet the cat"></button>
+    </div>
+    <div id="say" class="bubble shut" hidden></div>
+    <div id="fx" aria-hidden="true"></div>
+    <img id="dish" alt="" hidden /><img id="toy" alt="" hidden />
+    <form id="askbox" class="askbox" hidden>
+      <label for="wish">What can I do for you?</label>
+      <input id="wish" autocomplete="off" maxlength="80" enterkeyhint="go" />
+      <small id="reply" aria-live="polite"></small>
+    </form>
+
+    <nav class="taskbar" aria-label="Sections">
+      <a href="#home"><img src="art/house.png" alt="" /><span>Home</span></a>
+      <a href="#tricks"><img src="art/ball.png" alt="" /><span>Tricks</span></a>
+      <a href="#ask"><img src="art/letter.png" alt="" /><span>Ask</span></a>
+      <a href="#errands"
+        ><img src="art/drop.png" alt="" /><span>Errands</span></a
+      >
+      <a href="#coats"><img src="art/heart.png" alt="" /><span>Coats</span></a>
+      <a href="#manners"
+        ><img src="art/alert.png" alt="" /><span>Manners</span></a
+      >
+      <a href="#get"><img src="art/file.png" alt="" /><span>Get a cat</span></a>
+      <button id="nap" type="button">
+        <img src="art/z.png" alt="" /><span>Nap time</span>
+      </button>
+      <time id="clock"></time>
+    </nav>
+
+    <script src="art/sheet.js"></script>
+    <script src="art/source.js"></script>
+    <script src="worker.js"></script>
+    <script src="cat.js"></script>
+  </body>
+</html>

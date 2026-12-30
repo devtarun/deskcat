@@ -1,0 +1,66 @@
+"""Builds dist/deskcat-stable.exe, which runs without Python, and its checksum: python tools/exe.py
+
+The name stays the same for every version, as the landing page links to it in the latest release on GitHub.
+The version is in the menu, in the file's properties, and what `--version` answers.
+
+Whoever builds it needs PyInstaller (pip install pyinstaller). Nothing else in deskcat does.
+"""
+
+import hashlib
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from deskcat import __version__  # noqa: E402
+from deskcat.sprites import Frame, colour, encode_png, render  # noqa: E402
+
+NAME = "deskcat-stable"
+UNUSED = ["ssl", "_ssl", "bz2", "lzma", "unittest", "pydoc", "asyncio", "multiprocessing", "sqlite3"]
+
+
+def icon(coat="Ginger"):
+    """The cat's face, as an .ico with a picture for each size."""
+    cells = {at: colour(coat, k) for at, k in render(Frame("sit", look=(0, 0))).items()}
+    left, right = 16, 48  # of the head, in the drawing
+    top = min(y for x, y in cells)
+    face = {(x - left, y - top): c for (x, y), c in cells.items() if left <= x < right and top <= y < top + 32}
+    pictures = [encode_png(32, 32, face, scale) for scale in (1, 2, 8)]
+    out, at = struct.pack("<HHH", 0, 1, len(pictures)), 6 + 16 * len(pictures)
+    for scale, png in zip((1, 2, 8), pictures):
+        side = 32 * scale % 256  # 0 stands for 256
+        out += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(png), at)
+        at += len(png)
+    return out + b"".join(pictures)
+
+
+def properties(name, product, version):
+    """What Windows shows of the file, as PyInstaller wants it written."""
+    numbers = (*map(int, version.split(".")), 0)
+    said = {"ProductName": product, "FileDescription": product, "ProductVersion": version, "FileVersion": version,
+            "OriginalFilename": f"{name}.exe", "LegalCopyright": "Copyright 2026 Tarun"}
+    return (f"VSVersionInfo(ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)), "
+            f"kids=[StringFileInfo([StringTable('040904B0', [{', '.join(f'StringStruct({k!r}, {v!r})' for k, v in said.items())}])]), "
+            "VarFileInfo([VarStruct('Translation', [1033, 1200])])])")
+
+
+def build(root=ROOT, name=NAME, product="deskcat", version=__version__, more=()):
+    """Make root/dist/name.exe out of root/run.pyw. `more` goes to PyInstaller as it is."""
+    with tempfile.TemporaryDirectory() as folder:
+        picture = Path(folder, "deskcat.ico")
+        picture.write_bytes(icon())
+        about = Path(folder, "version.txt")
+        about.write_text(properties(name, product, version), "utf-8")
+        subprocess.run([sys.executable, "-m", "PyInstaller", str(root / "run.pyw"), "--name", name, "--onefile", "--windowed",
+                        "--noconfirm", "--log-level", "WARN", "--icon", str(picture), "--version-file", str(about), "--distpath", str(root / "dist"),
+                        "--workpath", folder, "--specpath", folder, *(a for module in UNUSED for a in ("--exclude-module", module)), *more], check=True)
+    exe = root / "dist" / f"{name}.exe"
+    Path(f"{exe}.sha256").write_text(f"{hashlib.sha256(exe.read_bytes()).hexdigest()}  {exe.name}\n", "utf-8", newline="\n")
+    print(f"dist/{exe.name}, version {version}, {exe.stat().st_size / 1e6:.1f} MB")
+
+
+if __name__ == "__main__":
+    build()

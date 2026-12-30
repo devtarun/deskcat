@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  workflow_dispatch:  # only when someone asks for it
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false  # what breaks on one system says nothing about the others
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Give Linux Tk and a pretend screen
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libtk8.6 xvfb
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m unittest -v
+      - if: runner.os != 'Linux'
+        run: python -m unittest -v

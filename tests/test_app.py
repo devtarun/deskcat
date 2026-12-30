@@ -593,6 +593,100 @@ class Talking(Base):
         self.assertIn("Claude", self.a.askbox.hint["text"])
 
 
+class Asked(Base):
+    """What Claude Code asks, with a button for each option."""
+
+    def setUp(self):
+        super().setUp()
+        self.a._set("answer", True)
+        self.ask()
+
+    def ask(self, name="ab", window=7):
+        path = self.home / "questions" / f"{name}.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"id": name, "title": "Claude: app", "question": "Tea or coffee?", "options": [["Tea", "Hot"], ["Coffee", ""]], "window": window}))
+        return path
+
+    def show(self):
+        self.tick(poll=True)
+        self.tick(2, until=lambda: self.a.bubble.message is self.a._mail())  # the cat looks pleased for a moment between two
+        return self.a.bubble.message
+
+    def hit(self, tag, waited=1):
+        b = self.a.bubble
+        b.since = time.monotonic() - waited
+        x, y = b.canvas.bbox(tag)[:2] if tag else (20, 20)
+        b.canvas.event_generate("<Motion>", x=x + 3, y=y + 3)
+        b.canvas.event_generate("<Button-1>", x=x + 3, y=y + 3)
+
+    def told(self, name="ab"):
+        return json.loads((self.home / "questions" / f"{name}.json").read_text()).get("answer")
+
+    def test_a_click_picks_an_option_but_not_right_away(self):
+        self.assertEqual(self.show().detail, "Tea or coffee?")
+        self.hit("option1", waited=.2)
+        self.assertEqual((self.told(), len(self.a.mail)), (None, 1))
+        self.hit("option1")
+        self.assertEqual((self.told(), self.a.mail), ("Coffee", []))
+        self.assertIsNone(self.show())
+        self.desktop["bring_up"].assert_not_called()
+
+    def test_it_can_be_left_for_the_terminal(self):
+        for tag, opened in (("close", 0), (None, 1)):
+            path = self.ask()
+            self.show()
+            self.hit(tag)
+            self.assertEqual((path.exists(), self.a.mail, self.desktop["bring_up"].call_count), (False, [], opened))
+
+    def test_only_shown_away_from_where_it_was_asked(self):
+        self.assertIsNotNone(self.show())
+        self.focused.return_value = 7
+        self.assertIsNone(self.show())
+        self.focused.return_value = 99
+        self.assertIsNotNone(self.show())
+        self.ask().unlink()  # answered over there
+        self.assertIsNone(self.show())
+
+    def test_stays_the_same_message_while_it_waits(self):
+        message, since = self.show(), self.a.bubble.since
+        self.assertIs(self.show(), message)
+        self.assertEqual(self.a.bubble.since, since)
+
+    def test_goes_first_and_the_rest_comes_after(self):
+        a, M = self.a, inbox.Message
+        a.mail = [M("film", "done"), M("Claude: app", "needs your permission", False, origin="Claude ab"), M("Claude: app", "needs your permission", False, origin="Claude b")]
+        self.show()
+        self.assertEqual([m.detail for m in a.mail], ["Tea or coffee?", "done", "needs your permission"])
+        a._arrived(M("Tests", "passed", origin="Claude ab"))  # said by an agent that works for the one that asks
+        self.assertEqual(a.mail[0].detail, "Tea or coffee?")
+        a._set("focus", [0, 9e9])
+        self.assertEqual(a._mail().detail, "Tea or coffee?")  # the agent can't go on without
+        a._set("focus", None)
+        a._pick(a.mail[0], "Tea")
+        self.assertEqual(self.show().detail, "done")
+
+    def test_not_when_switched_off(self):
+        for field in ("answer", "messages"):
+            self.assertIsNotNone(self.show())
+            self.a._set(field, False)
+            self.assertIsNone(self.show())
+            self.a._set(field, True)
+
+    def test_the_switch(self):
+        self.choose("Tells you")
+        self.assertNotIn("Claude's questions", self.a.panel.keys)  # nothing to answer until it is connected
+        self.a.panel.hide()
+        self.a._set("answer", False)
+        self.patch(app.claude_hook, "installed", lambda agent: agent is app.claude_hook.CLAUDE)
+        with mock.patch.object(app.claude_hook, "set_installed") as connect:
+            self.choose("Tells you", "Claude's questions")
+            connect.assert_called_once_with(True, agent=app.claude_hook.CLAUDE)  # what was connected earlier lacks the hook
+            self.assertTrue(self.saved()["answer"])
+            self.choose("Tells you", "Claude's questions")
+        connect.assert_called_once()
+        self.assertFalse(self.saved()["answer"])
+
+
 class Called(Base):
     """What scripts ask for."""
 

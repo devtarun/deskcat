@@ -168,14 +168,17 @@ class Page(unittest.TestCase):
         self.assertEqual(told["url"], url)
         self.assertIn(f'href="{told["downloadUrl"]}"', text)
         self.assertTrue((docs / told["image"].removeprefix(url)).exists())
-        for icon in re.findall(r'<link rel="(?:apple-touch-)?icon"[^>]*href="([^"]*)"', text):
+        icons = re.findall(r'<link rel="((?:apple-touch-)?icon)"[^>]*href="([^"]*)"', text)
+        self.assertEqual({rel for rel, _ in icons}, {"icon", "apple-touch-icon"})
+        for _, icon in icons:
             w, h = struct.unpack(">II", (docs / icon).read_bytes()[16:24])
             self.assertEqual((w, w % 48), (h, 0))  # square, and a size that Google takes
 
     """docs/index.html is written by hand, so somebody has to notice what it doesn't say."""
 
     # Deliberately not on the page: things any cat does, and settings that need no explaining.
-    LEFT_OUT = {"sit", "wander", "groom", "loaf", "fish", "stretch", "yawn", "zoomies", "chase_tail", "hop_down"}
+    LEFT_OUT = {"sit", "wander", "groom", "loaf", "fish", "stretch", "yawn", "zoomies", "chase_tail", "hop_down",
+                "answer"}  # not in a release yet
 
     def test_is_up_to_date(self):
         self.assertEqual(generator.stale(), [], "run: python tools/site.py")

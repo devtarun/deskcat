@@ -2,16 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>deskcat</title>
+    <title>deskcat: a free desktop pet cat for your Windows taskbar</title>
     <meta
       name="claude:search"
       content="Landing page for deskcat, a pixel-art cat that lives on the Windows taskbar. A playable version of the cat walks along the bottom of the page: visitors pet it, pick it up, throw its ball, double-click it to ask for a reminder or a focus session, and change its coat, then read what it does and how to run it. Blue-sky pixel desktop with hills. Also known as a desktop pet, taskbar cat or neko."
     />
     <meta
       name="description"
-      content="A pixel-art cat that lives on top of your Windows taskbar. It naps, climbs your windows, brings your reminders, and tells you when your build is done."
+      content="A free desktop pet for Windows: a pixel-art cat that lives on your taskbar, climbs your windows, brings reminders, and tells you when your build is done."
     />
+    <link rel="canonical" href="https://devtarun.github.io/deskcat/" />
+    <meta name="robots" content="max-image-preview:large" />
     <!-- What is shown with a link to this page -->
+    <meta property="og:site_name" content="deskcat" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://devtarun.github.io/deskcat/" />
     <meta property="og:title" content="deskcat, a cat for your Windows taskbar" />
@@ -25,7 +28,26 @@
     <meta property="og:image:alt" content="A pixel-art cat on a taskbar, with a speech bubble: npm test, done in 4m 12s" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="art/house.png" />
+    <link rel="icon" type="image/png" sizes="240x240" href="icon.png" />
+    <link rel="apple-touch-icon" href="icon.png" />
+    <!-- What search engines are told about the app -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "deskcat",
+        "description": "A desktop pet for Windows: a pixel-art cat that lives on your taskbar, climbs your windows, brings your reminders, and tells you when your build is done.",
+        "url": "https://devtarun.github.io/deskcat/",
+        "image": "https://devtarun.github.io/deskcat/social.png",
+        "applicationCategory": "DesktopEnhancementApplication",
+        "operatingSystem": "Windows",
+        "downloadUrl": "https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe",
+        "license": "https://github.com/devtarun/deskcat/blob/main/LICENSE",
+        "sameAs": "https://github.com/devtarun/deskcat",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -45,9 +67,9 @@
         <div>
           <h1>A small cat for the top of your taskbar</h1>
           <p>
-            It naps, climbs your windows, bats your icons about, and tells you
-            when your build is done or it's time to call mum. For Windows, with
-            Linux coming soon.
+            deskcat is a free desktop pet for Windows, with Linux coming soon.
+            The cat naps, climbs your windows, bats your icons about, and tells
+            you when your build is done or it's time to call mum.
           </p>
           <p class="go">
             <a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe">Download for Windows</a>

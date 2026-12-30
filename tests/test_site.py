@@ -158,6 +158,20 @@ class Page(unittest.TestCase):
         self.assertEqual(struct.unpack(">II", data[16:24]), (int(said["image:width"]), int(said["image:height"])))
         self.assertLess(len(data), 1_000_000)  # as much as GitHub takes
 
+    def test_search_engines_are_told_the_same(self):
+        docs = TOOLS.parent / "docs"
+        text = (docs / "index.html").read_text("utf-8")
+        url = re.search(r'property="og:url" content="([^"]*)"', text)[1]
+        self.assertEqual(re.search(r'rel="canonical" href="([^"]*)"', text)[1], url)
+        self.assertEqual(re.findall(r"<loc>(.*?)</loc>", (docs / "sitemap.xml").read_text("utf-8")), [url])
+        told = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', text, re.S)[1])
+        self.assertEqual(told["url"], url)
+        self.assertIn(f'href="{told["downloadUrl"]}"', text)
+        self.assertTrue((docs / told["image"].removeprefix(url)).exists())
+        for icon in re.findall(r'<link rel="(?:apple-touch-)?icon"[^>]*href="([^"]*)"', text):
+            w, h = struct.unpack(">II", (docs / icon).read_bytes()[16:24])
+            self.assertEqual((w, w % 48), (h, 0))  # square, and a size that Google takes
+
     """docs/index.html is written by hand, so somebody has to notice what it doesn't say."""
 
     # Deliberately not on the page: things any cat does, and settings that need no explaining.

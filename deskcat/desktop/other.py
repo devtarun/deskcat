@@ -47,6 +47,8 @@ def screen_pixels(x, y, w, h):
 
 NAME = "the computer"  # as in "Start with ..."
 SPOT = "screen"  # where the cat lives, as in "on their ..."
+HINT = "Start it from a terminal to see why"  # when it was started, but didn't come out
+PROGRAM = Path.home() / "Programs" / "deskcat" / "deskcat"  # where `install` puts deskcat, in a folder of its own
 PHOTOS = True  # whether a photo can be drawn in a see-through window. If not, pictures are bitmaps, one for each colour
 
 
@@ -121,6 +123,19 @@ def open_windows(ignore):
 def frame(hwnd):
     """A window's visible (left, top, right, bottom), or None."""
     return None
+
+
+def sight():
+    """Whether deskcat is allowed to see all of that: "on", "off", or "waiting" for the user to sign in again.
+
+    "no" if that can't be had here, and None if it needs no asking.
+    """
+    return None
+
+
+def set_sight(on):
+    """Returns whether that changed anything. Raises OSError if it can't be done."""
+    return False
 
 
 def fullscreen_app():

@@ -45,7 +45,8 @@ class Base(unittest.TestCase):
             "idle_seconds": lambda: desk.idle, "fullscreen_app": lambda: desk.full, "covered": lambda _: desk.covered,
             "open_windows": lambda _: [(h, b, True) for h, b in desk.windows.items()], "frame": desk.windows.get,
             "minimize_button": lambda h, _: desk.windows[h][2] - 115, "minimize": None, "bring_up": None,
-            "raise_above_taskbar": None, "set_visible": None, "typed": None, "appear": None, "vanish": None, "autostart_enabled": lambda: False, "set_autostart": None}.items()}
+            "raise_above_taskbar": None, "set_visible": None, "typed": None, "appear": None, "vanish": None, "autostart_enabled": lambda: False, "set_autostart": None,
+            "sight": lambda: None, "set_sight": None}.items()}
         self.patch(workshop.Workshop, "_appear", lambda _: None)  # it would take the focus
         self.a = a = app.App()
         self.addCleanup(self.close)
@@ -819,6 +820,32 @@ class Menu(Base):
         self.assertEqual({r.label for parts in a._contents().tabs.values() for p in parts if p.kind == "switches" for r in p.rows},
                          {label for labels in switches.values() for label in labels} | {"Claude Code is done", "Codex is done"}, "a new switch: add it to this test")
 
+    def test_may_have_to_ask_before_it_sees_windows(self):
+        a, sight = self.a, ["off"]
+        self.assertNotIn("See windows", self.rows())
+        self.patch(desktop, "sight", lambda: sight[0])
+        switch = self.patch(desktop, "set_sight", mock.Mock(side_effect=lambda on: sight.__setitem__(0, "waiting" if on else "off")))
+        a.settings["climb"] = a.settings["prank"] = False  # as when it can't be done
+        row = self.rows()["See windows"]
+        self.assertIs(row.ticked, False)
+        row.do()
+        self.assertEqual((a.settings["climb"], a.settings["prank"], a.mail[-1].title), (True, True, "One more step"))
+        row = self.rows()["See windows (sign out once)"]
+        self.assertIs(row.ticked, True)
+        row.do()
+        self.assertEqual([c.args for c in switch.call_args_list], [(True,), (False,)])
+        for state, shown in (("on", True), ("off", False), ("waiting", False), ("no", False), (None, True)):  # as it is now, not as it was at the start
+            sight[0] = state
+            self.assertEqual([label in self.rows() for label in ("Climb on windows", "Minimise windows")], [shown] * 2, state)
+        self.assertNotIn("See windows", self.rows())
+        sight[0] = "no"
+        self.assertNotIn("See windows", self.rows())
+        a.settings["furniture"] = False
+        self.assertFalse(self.rows()["Climb"].enabled)
+        sight[0], switch.side_effect = "off", OSError
+        self.rows()["See windows"].do()
+        self.assertFalse(a.mail[-1].ok)
+
     def test_everything_the_cat_can_be_told_to_do(self):
         a = self.a
         for label, doing in (("Come here", "come"), ("Nap time", "nap"), ("Eat", "eat"), ("Drink", "drink"), ("Climb", "climb"),
@@ -978,6 +1005,12 @@ class Menu(Base):
 class Little(Base):
     """On a system that can do none of the optional things."""
     abilities = frozenset()
+
+    def test_what_is_impossible_is_not_saved_as_switched_off(self):
+        self.a._set("coat", "Black")
+        self.assertEqual({"coat": "Black", "furniture": True}, {k: v for k, v in self.saved().items() if k in ("coat", "furniture", "climb", "prank", "icons")})
+        with mock.patch.object(desktop, "CAN", desktop.EVERYTHING):  # a later version can
+            self.assertTrue(app.load_settings()["climb"])
 
     def test_the_menu_leaves_out_what_is_impossible(self):
         self.choose("Settings")

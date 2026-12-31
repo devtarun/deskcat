@@ -1,0 +1,7 @@
+{
+  "uuid": "deskcat@devtarun.github.io",
+  "name": "deskcat",
+  "description": "Tells deskcat, the cat on your screen, where windows and the cursor are, so that it can climb and look. Nothing leaves your computer.",
+  "url": "https://github.com/devtarun/deskcat",
+  "shell-version": ["50"]
+}

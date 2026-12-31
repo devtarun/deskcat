@@ -10,6 +10,8 @@ from pathlib import Path
 
 NAME = "Windows"
 SPOT = "Windows taskbar"
+HINT = "Windows or an antivirus may be holding it back"
+PROGRAM = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / "deskcat" / "deskcat.exe"
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")

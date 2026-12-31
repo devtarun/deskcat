@@ -80,7 +80,7 @@ def menu():
     cat.settings = {**app.default_settings(), "folder": "Downloads"}
     cat.cat, cat.root = mock.MagicMock(), mock.MagicMock()
     with mock.patch.object(app.claude_hook, "installed", lambda agent: False), mock.patch.object(app.desktop, "autostart_enabled", lambda: False), \
-            mock.patch.object(app.desktop, "CAN", app.desktop.EVERYTHING):
+            mock.patch.object(app.desktop, "CAN", app.desktop.EVERYTHING), mock.patch.object(app.desktop, "sight", lambda: None):
         tabs = cat._contents().tabs
 
     def draw(tab):

@@ -36,7 +36,7 @@ def command(asked):
     """The command an agent wants to run, if the bubble can show all there is to know about it, else None."""
     if not isinstance(asked, dict) or not isinstance(asked.get("command"), str) or {k for k, v in asked.items() if v} - HARMLESS:
         return None
-    text = asked["command"].replace("\r\n", "\n")  # and nothing else: what is allowed has to be what was shown
+    text = asked["command"]  # just as it is: what is allowed has to be what was shown
     lines = text.split("\n")  # none of which may hide or turn around what is in it, and a tab looks like spaces
     return text if text.strip() and len(text) <= WIDEST and len(lines) <= LINES and all(map(str.isprintable, lines)) else None
 

@@ -924,7 +924,9 @@ class App(Answers):
 
     def _save(self):
         HOME.mkdir(parents=True, exist_ok=True)
-        (HOME / "config.json").write_text(json.dumps(self.settings, indent=2), "utf-8")
+        # What this system can't do is off, but nobody chose that: a later version may be able to.
+        chosen = {name: value for name, value in self.settings.items() if name not in desktop.EVERYTHING - desktop.CAN}
+        (HOME / "config.json").write_text(json.dumps(chosen, indent=2), "utf-8")
 
 
 def main(kind=None):

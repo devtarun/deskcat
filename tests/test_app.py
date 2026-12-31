@@ -1006,6 +1006,12 @@ class Little(Base):
     """On a system that can do none of the optional things."""
     abilities = frozenset()
 
+    def test_what_is_impossible_is_not_saved_as_switched_off(self):
+        self.a._set("coat", "Black")
+        self.assertEqual({"coat": "Black", "furniture": True}, {k: v for k, v in self.saved().items() if k in ("coat", "furniture", "climb", "prank", "icons")})
+        with mock.patch.object(desktop, "CAN", desktop.EVERYTHING):  # a later version can
+            self.assertTrue(app.load_settings()["climb"])
+
     def test_the_menu_leaves_out_what_is_impossible(self):
         self.choose("Settings")
         rows = self.rows()

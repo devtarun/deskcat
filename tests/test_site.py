@@ -166,7 +166,8 @@ class Page(unittest.TestCase):
         self.assertEqual(re.findall(r"<loc>(.*?)</loc>", (docs / "sitemap.xml").read_text("utf-8")), [url])
         told = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', text, re.S)[1])
         self.assertEqual(told["url"], url)
-        self.assertIn(f'href="{told["downloadUrl"]}"', text)
+        for link in told["downloadUrl"]:
+            self.assertIn(f'href="{link}"', text)
         self.assertTrue((docs / told["image"].removeprefix(url)).exists())
         icons = re.findall(r'<link rel="((?:apple-touch-)?icon)"[^>]*href="([^"]*)"', text)
         self.assertEqual({rel for rel, _ in icons}, {"icon", "apple-touch-icon"})
@@ -217,8 +218,9 @@ class Page(unittest.TestCase):
         page = (generator.DOCS / "index.html").read_text("utf-8")
         self.assertEqual(re.findall(r'<code id="(\w+)"', page), re.findall(r'data-copies="(\w+)"', page))
         links = re.findall(r'https://github\.com/devtarun/deskcat/releases/[^\s"<)]*', page + prompt + (TOOLS.parent / "README.md").read_text("utf-8"))
-        self.assertEqual(set(links), {"https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe" + end for end in ("", ".sha256")})
-        self.assertIn('NAME = "deskcat-stable"', (TOOLS / "exe.py").read_text("utf-8"))
+        self.assertEqual(set(links), {f"https://github.com/devtarun/deskcat/releases/latest/download/{name}{end}" for name in ("deskcat-stable.exe", "deskcat-linux") for end in ("", ".sha256")})
+        for name in ('NAME = "deskcat-stable"', 'LINUX = "deskcat-linux"'):
+            self.assertIn(name, (TOOLS / "exe.py").read_text("utf-8"))
         self.assertNotIn(app.__version__, page + prompt)  # so that a release needs no change to the page
         self.assertEqual(html.unescape(re.search(r'<code id="prompt">([^<]*)<', page)[1]), prompt)
 

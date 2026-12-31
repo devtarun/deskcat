@@ -7,8 +7,8 @@ Thanks for helping. Bug reports, ideas, new coats and new tricks are all welcome
 Open an [issue](https://github.com/devtarun/deskcat/issues) and say:
 
 - what you did, what the cat did, and what you expected
-- your Windows and Python versions, and your display scaling and number of monitors if it's about where the cat appears
-- what is in `%APPDATA%\deskcat\error.log`, if it crashed
+- your version of Windows, or of Linux and its desktop, and your display scaling and number of monitors if it's about where the cat appears
+- what is in `%APPDATA%\deskcat\error.log`, or `~/.config/deskcat/error.log` on Linux, if it crashed
 
 Read the log before you post it, and take out anything private, such as names in file paths. A screenshot helps when something looks wrong.
 
@@ -18,7 +18,7 @@ Open an issue before writing anything big, so we can agree on it first. The cat 
 
 ## Setting up
 
-You need Windows and Python 3.14. There is nothing to install.
+You need Windows or Linux, and Python 3.14, on Linux with its Tk (`python3-tk` on Ubuntu). There is nothing else to install.
 
 1. Fork the repository and clone your fork.
 2. Say goodbye to any cat already running (right-click it, **Goodbye**), as only one runs at a time.
@@ -29,8 +29,8 @@ You need Windows and Python 3.14. There is nothing to install.
 ## Making a change
 
 - **Standard library only.** Please don't add packages.
-- **Keep `brain.py` and `sprites.py` free of Tk and Windows calls.** The tests and the landing page depend on it.
-- **Ask the system only through `deskcat/desktop`.** That is what will let the cat live on Linux.
+- **Keep `brain.py` and `sprites.py` free of Tk and system calls.** The tests and the landing page depend on it.
+- **Ask the system only through `deskcat/desktop`.** That is what lets the cat live on both Windows and Linux. If you can only try one of them, say so in the pull request.
 - **Keep pranks reversible**, and give them a switch in the menu.
 - **Never take the user's typing.** The cat must not keep the keyboard focus.
 - **Nothing leaves the PC** unless the user has chosen it.

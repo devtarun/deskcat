@@ -1,4 +1,4 @@
-"""Questions of an agent that the user can answer in the cat's bubble. No Tk in here.
+"""Questions of an agent, and commands it wants to run, that the user can answer in the cat's bubble. No Tk in here.
 
 The agent's hook leaves a file for each and waits. It keeps the file fresh meanwhile, so one that has gone stale belongs to a hook
 that was stopped, and nobody would hear the answer. The agent asks in its own window as well, and whichever is answered first counts.
@@ -13,6 +13,8 @@ from .inbox import HOME, Message
 STALE = 3  # seconds without a sign of the hook
 LOOK = .2
 LONGEST = 700  # characters in all; more than that is better read in the agent's own window
+LINES, WIDEST = 12, 400  # and lines and characters of a command
+HARMLESS = {"command", "description", "timeout", "run_in_background"}  # what may come with one without the user having to know
 
 
 def fits(asked):
@@ -30,13 +32,25 @@ def fits(asked):
     return None
 
 
+def command(asked):
+    """The command an agent wants to run, if the bubble can show all there is to know about it, else None."""
+    if not isinstance(asked, dict) or not isinstance(asked.get("command"), str) or {k for k, v in asked.items() if v} - HARMLESS:
+        return None
+    text = asked["command"].strip().replace("\r\n", "\n").replace("\t", "    ")
+    lines = text.split("\n")  # none of which may hide or turn around what is in it
+    return text if text and len(text) <= WIDEST and len(lines) <= LINES and all(map(str.isprintable, lines)) else None
+
+
 # --- the hook's side --------------------------------------------------------------------------
 
-def wait(session, title, question, options, window=None, seconds=3000, gone=lambda: False, home=None):
-    """The label the user picked, or None if they didn't, and False if there was no answer of any kind in all that time."""
+def wait(session, title, question, options, window=None, seconds=3000, gone=lambda: False, home=None, **more):
+    """The label the user picked, or None if they didn't, and False if there was no answer of any kind in all that time.
+
+    `more` can have the `code` it is about, the `switch` it is shown for, and its `origin`.
+    """
     path, me = _path(session, home), f"{time.time_ns()}-{os.getpid()}"
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write(path, {"id": me, "title": title, "question": question, "options": options, "window": window})
+    _write(path, {"id": me, "title": title, "question": question, "options": options, "window": window, **more})
     until = time.monotonic() + seconds
     while True:
         try:
@@ -82,7 +96,8 @@ def waiting(home=None):
                 continue
             window = data["window"]
             out.append(Message(str(data["title"])[:60], str(data["question"]), mark="", window=window if isinstance(window, int) else None,
-                               origin=f"Claude {path.stem}", question=(path, data["id"]), options=[(str(l), str(d)) for l, d in data["options"]]))
+                               origin=str(data.get("origin") or f"Claude {path.stem}"), code=data.get("code"),
+                               switch=str(data.get("switch") or "answer"), question=(path, data["id"]), options=[(str(l), str(d)) for l, d in data["options"]]))
         except (OSError, ValueError, KeyError, TypeError):
             pass
     return out

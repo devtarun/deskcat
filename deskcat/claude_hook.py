@@ -24,6 +24,10 @@ LONG = 30
 JUST = 60  # seconds in which the agent's own words, through the cat, make "finished" old news
 SAY = "mcp__deskcat__say"  # the tool, as hooks know it
 ASK = "AskUserQuestion"  # the one Claude Code asks the user to pick something with
+COMMANDS = ("Bash", "PowerShell")  # the ones that run a command
+ALLOW, DENY = "Allow once", "Deny"
+DENIED = "The user denied this. Don't try to do the same in another way without asking them."
+SETTLE = 4  # seconds in which the window a session is in ought to be known
 PATIENCE = 3600  # seconds a hook may wait for the user's answer
 EXE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / "deskcat" / "deskcat.exe"  # where `install` puts it
 
@@ -35,12 +39,13 @@ class Agent(NamedTuple):
     events: dict  # {event: which of its kind, or None}
     word: str = ""  # added to the command, to tell whose hook it is
     call: str = ""  # what its shell needs in front of a program in quotes
+    switch: str = "allow"  # the setting for answering its requests to run a command in the bubble
 
 
 CLAUDE = Agent("Claude", Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"), "settings.json",
-               {"UserPromptSubmit": None, "Stop": None, "Notification": "permission_prompt", "PostToolUse": f"{SAY}|{ASK}", "PermissionRequest": ASK})
+               {"UserPromptSubmit": None, "Stop": None, "Notification": "permission_prompt", "PostToolUse": f"{SAY}|{ASK}", "PermissionRequest": "|".join((ASK, *COMMANDS))})
 CODEX = Agent("Codex", Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex"), "hooks.json",
-              {"UserPromptSubmit": None, "Stop": None, "PermissionRequest": None, "PostToolUse": SAY}, "codex", "& ")  # on Windows it runs hooks in PowerShell
+              {"UserPromptSubmit": None, "Stop": None, "PermissionRequest": None, "PostToolUse": SAY}, "codex", "& ", "allow_codex")  # on Windows it runs hooks in PowerShell
 
 
 def handle(event, home=HOME, now=None, agent=CLAUDE):
@@ -52,8 +57,17 @@ def handle(event, home=HOME, now=None, agent=CLAUDE):
     kind = event.get("hook_event_name")
     if agent is CLAUDE and (kind in ("UserPromptSubmit", "Stop") or kind == "PostToolUse" and event.get("tool_name") == ASK):
         questions.drop(event.get("session_id"), home)
-    if agent is CLAUDE and kind == "PermissionRequest":
-        return _ask(event, f"{agent.name}: {project}", _window(started), origin, home)
+    if kind == "PermissionRequest":
+        if _wanted(agent.switch, home) and event.get("tool_name") in COMMANDS:
+            _settle(started)
+        reviewer = "user" if agent is CLAUDE else _reviewer(event.get("transcript_path"))
+        if reviewer not in ("user", None):
+            return None  # Codex has something else decide, and that is asked after us
+        asks = _question(event) if agent is CLAUDE and event.get("tool_name") == ASK else _permission(event, agent, _window(started)) if reviewer else None
+        if asks and _wanted(asks["switch"], home) and desktop.already_running():
+            return _ask(event, f"{agent.name}: {project}", _window(started), origin, home, **asks)
+        if agent is CLAUDE:
+            return None  # it sends a notification as well, if it is kept waiting
     if kind == "UserPromptSubmit":
         started.parent.mkdir(parents=True, exist_ok=True)
         started.write_text(f"{now} {window_of(os.getpid()) or 0}")  # the window the user is typing in
@@ -75,29 +89,62 @@ def handle(event, home=HOME, now=None, agent=CLAUDE):
     return None
 
 
-def _ask(event, title, window, origin, home):
-    """Wait for the user to answer in the bubble. Claude Code asks in its own window meanwhile, and goes on without us if that is answered."""
-    asked = event.get("tool_input")
-    fitting = event.get("tool_name") == ASK and questions.fits(asked)
-    if not fitting or not _wanted(home) or not desktop.already_running():
+def _question(event):
+    """What `_ask` needs for a question with options, or None if it can't be answered in the bubble."""
+    if fitting := questions.fits(event.get("tool_input")):
+        question, options = fitting
+        return {"switch": "answer", "question": question, "options": options, "unanswered": "needs your answer",
+                "says": lambda picked: {"behavior": "allow", "updatedInput": {**event["tool_input"], "answers": {question: picked}}}}
+    return None
+
+
+def _permission(event, agent, window):
+    """The same for a command it wants to run. Only if the user has left the window, as it is asked there once they are back."""
+    code = questions.command(event.get("tool_input")) if event.get("tool_name") in COMMANDS else None
+    if not code or not window or window == desktop.focused():
         return None
-    question, options = fitting
+    return {"switch": agent.switch, "question": "wants to run this:", "code": code, "options": [(ALLOW, ""), (DENY, "")], "unanswered": "needs your permission",
+            "over": lambda: desktop.focused() == window or not desktop.already_running(),
+            "says": {ALLOW: {"behavior": "allow"}, DENY: {"behavior": "deny", "message": DENIED}}.get}
+
+
+def _ask(event, title, window, origin, home, switch, question, options, unanswered, says, over=lambda: False, code=None):
+    """Wait for the user to answer in the bubble.
+
+    Claude Code asks in its own window meanwhile, and goes on without us if that is answered. Codex only asks there once we have ended
+    without an answer, so with that `over` has to say when the user is back.
+    """
     above = _callers()
-    picked = questions.wait(event.get("session_id"), title, question, options, window, PATIENCE - 60, lambda: any(map(desktop.has_ended, above)), home)
+    picked = questions.wait(event.get("session_id"), title, question, options, window, PATIENCE - 60, lambda: over() or any(map(desktop.has_ended, above)), home,
+                            code=code, switch=switch, origin=origin)
     if picked is False:  # so that it isn't forgotten
-        post(title, "needs your answer", False, home=home, window=window, origin=origin)
-    if not picked:
-        return None
-    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {
-        "behavior": "allow", "updatedInput": {**asked, "answers": {question: picked}}}}}
+        post(title, unanswered, False, home=home, window=window, origin=origin)
+    decision = says(picked) if picked else None
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}} if decision else None
 
 
-def _wanted(home):
+def _wanted(switch, home):
     try:
         have = json.loads((home / "config.json").read_text("utf-8"))
-        return have.get("answer") is True and have.get("messages") is not False
+        return have.get(switch) is True and have.get("messages") is not False
     except (OSError, ValueError, AttributeError):
         return False
+
+
+def _reviewer(transcript):
+    """Who decides on what Codex asks permission for, from its notes on the session: "user", or something automatic. None if they don't say."""
+    try:
+        with open(transcript, "rb") as f:
+            size, look = f.seek(0, os.SEEK_END), 1 << 18
+            while True:  # the latest is what counts, and these files get big
+                f.seek(max(0, size - look))
+                if said := re.findall(rb'"approvals_reviewer":\s*"(\w+)"', f.read()):
+                    return said[-1].decode()
+                if look >= size or look > 1 << 26:
+                    return None
+                look *= 8
+    except (OSError, TypeError, ValueError):
+        return None
 
 
 def _callers():
@@ -106,7 +153,7 @@ def _callers():
     while len(found) < 6 and pid in running and running[pid][0] in running:
         pid = running[pid][0]
         found.append(pid)
-        if stem(running[pid][1]) in ("claude", "node"):
+        if stem(running[pid][1]) in ("claude", "node", "codex"):
             return [p for p in map(desktop.open_process, found) if p]
     return []
 
@@ -121,6 +168,13 @@ def said(session, home, now=None):
 def _started(session, home):
     """Where a session's turn is noted: when it began, the window it was asked in, and when the agent last spoke."""
     return home / "claude" / "".join(c for c in str(session) if c.isalnum() or c == "-")
+
+
+def _settle(started):
+    """Give the hook that notes the window a moment. It runs in the background, and may be slower than an agent in a hurry."""
+    until = time.monotonic() + SETTLE
+    while not started.exists() and time.monotonic() < until:
+        time.sleep(.05)
 
 
 def _window(started):
@@ -138,16 +192,16 @@ def ourselves():
     return [python.with_name(python.name.replace("pythonw", "python")).as_posix(), (Path(__file__).resolve().parent.parent / "run.pyw").as_posix()]
 
 
-def _command(agent):
+def _command(agent, waits=False):
     start, *script = ourselves()
     does = f'"{Path(__file__).resolve().as_posix()}"' if script else "hook"  # deskcat.exe has no Python to run this file with
     # PowerShell only waits for deskcat.exe if it is to get its output, and without that the way to the user's window is lost.
-    wait = " | Out-Null" if agent.call and not script else ""
+    wait = f" | Out-{'String' if waits else 'Null'}" if agent.call and not script else ""
     return f'{agent.call}"{start}" {does} {agent.word}'.strip() + wait
 
 
 def _is_ours(entry):
-    return any(re.search(r'deskcat/claude_hook\.py|deskcat[^/]*\.exe" hook( codex)?( \| Out-Null)?$', str(h.get("command"))) for h in entry.get("hooks", []))
+    return any(re.search(r'deskcat/claude_hook\.py|deskcat[^/]*\.exe" hook( codex)?( \| Out-(Null|String))?$', str(h.get("command"))) for h in entry.get("hooks", []))
 
 
 def installed(path=None, agent=CLAUDE):
@@ -165,10 +219,11 @@ def set_installed(on, path=None, agent=CLAUDE):
     hooks = settings.setdefault("hooks", {})
     for event, matcher in agent.events.items():
         entries = [e for e in hooks.get(event, []) if not _is_ours(e)]
-        waits = agent is CLAUDE and event == "PermissionRequest"  # it has something to say to the agent, which asks the user meanwhile
+        # It has something to say to the agent. Codex doesn't ask the user meanwhile, so there only if they want this.
+        waits = event == "PermissionRequest" and (agent is CLAUDE or _wanted(agent.switch, HOME))
         if on:
             entries.append({**({"matcher": matcher} if matcher else {}),
-                            "hooks": [{"type": "command", "command": _command(agent), "timeout": PATIENCE if waits else 10,
+                            "hooks": [{"type": "command", "command": _command(agent, waits), "timeout": PATIENCE if waits else 10,
                                        # deskcat.exe takes a second to unpack itself, which needn't be waited for
                                        **({"async": True} if getattr(sys, "frozen", False) and not waits else {})}]})
         hooks[event] = entries

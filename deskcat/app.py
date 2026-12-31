@@ -44,6 +44,7 @@ def default_settings():
     return {"coat": "Ginger", "size": "Medium", "climb": True, "prank": True, "icons": True, "furniture": True,
             "messages": True, "downloads": True, "mood": True, "thirst": True, "breaks": True,
             "answer": False,  # Claude's questions, in the bubble
+            "allow": False, "allow_codex": False,  # and what they ask permission to run
             "name": "",  # the cat's, if it has been given one
             "helper": None,  # the AI that answers questions, as in helpers.py
             "server": None,  # address of one more, like 127.0.0.1:8080
@@ -62,7 +63,8 @@ def load_settings():
                                                           ("prank", (True, False)),
                                                           ("icons", (True, False)), ("furniture", (True, False)),
                                                           ("messages", (True, False)), ("downloads", (True, False)), ("mood", (True, False)),
-                                                          ("thirst", (True, False)), ("breaks", (True, False)), ("answer", (True, False))) if saved.get(k) in valid})
+                                                          ("thirst", (True, False)), ("breaks", (True, False)), ("answer", (True, False)),
+                                                          ("allow", (True, False)), ("allow_codex", (True, False))) if saved.get(k) in valid})
         settings["tree"] = trees.read(saved.get("tree"))
         settings["stash"] = [b for b in saved.get("stash", []) if isinstance(b, list) and b
                              and all(isinstance(p, str) for p in b)][:MOST]
@@ -502,11 +504,12 @@ class App(Answers):
 
     def _hear_questions(self):
         """Have the questions agents wait with in front of the other mail, but only while the user is away from where they were asked."""
-        if not (self.settings["answer"] and self.settings["messages"]):
-            open = []
-        elif open := questions.waiting(HOME):
-            front = desktop.focused()
-            open = [m for m in open if not (m.window and m.window == front)]
+        if open := questions.waiting(HOME):
+            front, wanted = desktop.focused(), [m for m in open if self.settings["messages"] and self.settings.get(m.switch)]
+            for m in open:
+                if m.code and m not in wanted:
+                    questions.answer(m.question)  # switched off meanwhile, and Codex only asks elsewhere once this is given up
+            open = [m for m in wanted if not (m.window and m.window == front)]
         have = {m.question: m for m in self.mail if m.question}
         if not open and not have:
             return
@@ -753,6 +756,9 @@ class App(Answers):
                          button="Cancel it", stays=True) for r in have["reminders"]]
         starts = desktop.autostart_enabled()
         agents = [(name, agent, claude_hook.installed(agent=agent)) for name, agent in (("Claude Code", claude_hook.CLAUDE), ("Codex", claude_hook.CODEX))]
+        here = [Row(label, lambda switch=switch, agent=agent: self._answer_here(switch, agent), have["messages"], have[switch])
+                for label, switch, (_, agent, is_on) in (("Claude's questions", "answer", agents[0]), ("Claude's permissions", "allow", agents[0]),
+                                                         ("Codex's permissions", "allow_codex", agents[1])) if is_on]
         folder = short(self._folder().name or str(self._folder()), 24)
         tabs = {
             "Play": [
@@ -781,8 +787,7 @@ class App(Answers):
                     *given("commands", toggle("A long command ends", "messages")),
                     *(Row(f"{name} is done", lambda agent=agent, on=not is_on: self._connect_agent(agent, on), have["messages"], is_on)
                       for name, agent, is_on in agents)]),
-                *([Part("Let me answer in the bubble", "switches", [
-                    Row("Claude's questions", self._answer_here, have["messages"], have["answer"])])] if agents[0][2] else []),
+                *([Part("Let me answer in the bubble", "switches", here)] if here else []),
                 Part("", "lines", [Row(f"Downloads folder: {folder}", soon(self._choose_folder), have["downloads"], button="Change")]),
                 *([Part("Reminders", "lines", reminders, 3)] if reminders else [])],
             "Settings": [
@@ -895,10 +900,10 @@ class App(Answers):
         except (OSError, ValueError, AttributeError, TypeError):
             self.mail.append(inbox.Message(agent.name, "couldn't update its settings", False))
 
-    def _answer_here(self):
-        self._set("answer", not self.settings["answer"])
-        if self.settings["answer"]:
-            self._connect_agent(claude_hook.CLAUDE, True)  # it may have been connected before there was a hook for this
+    def _answer_here(self, switch, agent):
+        self._set(switch, not self.settings[switch])
+        if self.settings[switch]:
+            self._connect_agent(agent, True)  # it may have been connected before there was a hook for this
 
     def _set(self, field, value):
         self.settings[field] = value

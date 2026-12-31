@@ -77,7 +77,7 @@ class ToyPicture(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_bad_settings_fall_back_to_defaults(self):
-        default = {"coat": "Ginger", "size": "Medium", "climb": True, "prank": True, "icons": True, "furniture": True, "messages": True, "downloads": True, "folder": None, "name": "", "helper": None, "server": None, "mood": True, "thirst": True, "breaks": True, "answer": False,
+        default = {"coat": "Ginger", "size": "Medium", "climb": True, "prank": True, "icons": True, "furniture": True, "messages": True, "downloads": True, "folder": None, "name": "", "helper": None, "server": None, "mood": True, "thirst": True, "breaks": True, "answer": False, "allow": False, "allow_codex": False,
                    "stash": [], "glass": [3, 0], "reminders": [], "focus": None,
                    "tree": None, "spots": {"house": .8, "tree": .92}}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(app, "HOME", Path(d)), \
@@ -303,12 +303,18 @@ class Mail(unittest.TestCase):
         hook = json.loads(path.read_text("utf-8"))["hooks"]["Stop"][0]["hooks"][0]
         self.assertEqual((hook["command"], hook["async"]), ('"/my apps/deskcat-1.0.exe" hook', True))
         ask, = json.loads(path.read_text("utf-8"))["hooks"]["PermissionRequest"]
-        self.assertEqual((ask["matcher"], ask["hooks"][0]["timeout"], "async" in ask["hooks"][0]), (claude_hook.ASK, claude_hook.PATIENCE, False))  # its answer is waited for
+        self.assertEqual((ask["matcher"], ask["hooks"][0]["timeout"], "async" in ask["hooks"][0]), ("AskUserQuestion|Bash|PowerShell", claude_hook.PATIENCE, False))  # its answer is waited for
         self.assertTrue(claude_hook.installed(path))
         codex = self.home / "hooks.json"
         with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(sys, "executable", "/my apps/deskcat.exe"), \
-                mock.patch.object(claude_hook, "EXE", self.home / "none"):
+                mock.patch.object(claude_hook, "EXE", self.home / "none"), mock.patch.object(claude_hook, "HOME", self.home):
             claude_hook.set_installed(True, codex, claude_hook.CODEX)
+            plain, = json.loads(codex.read_text("utf-8"))["hooks"]["PermissionRequest"][0]["hooks"]
+            (self.home / "config.json").write_text('{"allow_codex": true}')
+            claude_hook.set_installed(True, codex, claude_hook.CODEX)
+            (waits,), = (e["hooks"] for e in json.loads(codex.read_text("utf-8"))["hooks"]["PermissionRequest"])
+        self.assertEqual((plain["command"][-10:], plain["timeout"], plain["async"]), ("| Out-Null", 10, True))  # Codex would be kept waiting for nothing
+        self.assertEqual((waits["command"][-12:], waits["timeout"], "async" in waits), ("| Out-String", claude_hook.PATIENCE, False))
         self.assertRegex(json.loads(codex.read_text("utf-8"))["hooks"]["Stop"][0]["hooks"][0]["command"], r'^& ".*deskcat\.exe" hook codex \| Out-Null$')
         claude_hook.set_installed(False, codex, claude_hook.CODEX)
         self.assertEqual(json.loads(codex.read_text("utf-8")), {})

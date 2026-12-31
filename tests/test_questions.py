@@ -1,4 +1,4 @@
-"""Questions of Claude Code, answered in the bubble: what the hook leaves, how it waits, and what it tells Claude."""
+"""What agents ask, answered in the bubble: what the hook leaves, how it waits, and what it tells the agent."""
 
 import json
 import os
@@ -28,17 +28,22 @@ class Fits(unittest.TestCase):
                    changed(question="x" * 700), changed(options=[{"label": "a", "preview": "+--+"}]), changed(options=[{"label": 5}]), changed(options=["a"])):
             self.assertIsNone(questions.fits(no), no)
 
+    def test_a_command_is_shown_whole_or_not_at_all(self):
+        self.assertEqual(questions.command({"command": " git push\r\n\techo é\n", "description": "Push", "timeout": 5}), "git push\n    echo é")
+        self.assertEqual(questions.command({"command": "ls", "dangerouslyDisableSandbox": False}), "ls")
+        for no in (None, {}, [], {"command": 5}, {"command": " "}, {"command": "x" * 401}, {"command": "\n".join("abcdefghijklm")},
+                   {"command": "ls", "dangerouslyDisableSandbox": True}, {"command": "ls", "something new": 1},
+                   {"command": "echo \u202egnp.exe"}, {"command": "rm a\u200bb"}, {"command": "echo hi\rrm -rf /"}, {"command": "a\x1b[2Kb"}):
+            self.assertIsNone(questions.command(no), no)
 
-class Waiting(unittest.TestCase):
+
+class Base(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.home / "config.json").write_text('{"answer": true}')
         for name, value in (("already_running", lambda: True), ("focused", lambda: 5)):
             self.enterContext(mock.patch.object(desktop, name, value))
         self.enterContext(mock.patch.object(claude_hook, "_callers", lambda: []))
-
-    def hook(self, kind="PermissionRequest", session="ab-1", asked=TEA, tool=claude_hook.ASK, agent=claude_hook.CLAUDE):
-        return claude_hook.handle({"hook_event_name": kind, "session_id": session, "cwd": "/work/app", "tool_name": tool, "tool_input": asked}, self.home, agent=agent)
 
     def ask(self, **kw):
         """Start the hook, and return the question it leaves, and what gives its answer in the end."""
@@ -57,6 +62,11 @@ class Waiting(unittest.TestCase):
 
     def posted(self):
         return [json.loads(p.read_text())["detail"] for p in (self.home / "inbox").glob("*.json")]
+
+
+class Waiting(Base):
+    def hook(self, kind="PermissionRequest", session="ab-1", asked=TEA, tool=claude_hook.ASK, agent=claude_hook.CLAUDE):
+        return claude_hook.handle({"hook_event_name": kind, "session_id": session, "cwd": "/work/app", "tool_name": tool, "tool_input": asked}, self.home, agent=agent)
 
     def test_what_is_picked_reaches_claude(self):
         message, end = self.ask()
@@ -147,6 +157,7 @@ class Waiting(unittest.TestCase):
         mock.patch.stopall()
         me = os.getpid()
         for tree, want in (({me: (3, "python.exe"), 3: (2, "bash.exe"), 2: (1, "claude.exe"), 1: (0, "WindowsTerminal.exe")}, [3, 2]),
+                           ({me: (3, "deskcat.exe"), 3: (2, "powershell.exe"), 2: (1, "codex.exe"), 1: (0, "WindowsTerminal.exe")}, [3, 2]),
                            ({me: (3, "python.exe"), 3: (0, "bash.exe")}, []), ({}, [])):
             with mock.patch.object(desktop, "processes", lambda t=tree: t), mock.patch.object(desktop, "open_process", lambda p: p):
                 self.assertEqual(CALLERS(), want)
@@ -172,6 +183,100 @@ class Waiting(unittest.TestCase):
         run.stdout.close()
         run.wait(5)
         self.assertEqual(said["hookSpecificOutput"]["decision"]["updatedInput"]["answers"], {"Thé ou café?": "Café"})
+
+
+class Permission(Base):
+    """Commands, which are only asked about in the bubble while the user is away from the agent's window."""
+
+    def setUp(self):
+        super().setUp()
+        (self.home / "config.json").write_text('{"allow": true, "allow_codex": true}')
+        self.front = 5
+        self.enterContext(mock.patch.object(desktop, "focused", lambda: self.front))
+        self.notes = self.home / "session.jsonl"
+        self.reviewer("user")
+        with mock.patch.object(claude_hook, "window_of", return_value=77):
+            for agent in (claude_hook.CLAUDE, claude_hook.CODEX):
+                self.hook("UserPromptSubmit", agent=agent)
+
+    def reviewer(self, *names):
+        self.notes.write_text("".join(json.dumps({"type": "turn_context", "payload": {"approvals_reviewer": n}}, separators=(",", ":")) + "\n" + "x" * 300_000 + "\n" for n in names))
+
+    def hook(self, kind="PermissionRequest", asked=None, tool="Bash", agent=claude_hook.CLAUDE, **more):
+        return claude_hook.handle({"hook_event_name": kind, "session_id": "ab-1", "cwd": "/work/app", "tool_name": tool, "transcript_path": str(self.notes),
+                                   "tool_input": asked or {"command": "git push", "description": "Harmless, really"}, **more}, self.home, agent=agent)
+
+    def test_what_is_clicked_reaches_either_agent(self):
+        for agent, switch in ((claude_hook.CLAUDE, "allow"), (claude_hook.CODEX, "allow_codex")):
+            for label, want in ((claude_hook.ALLOW, {"behavior": "allow"}), (claude_hook.DENY, {"behavior": "deny", "message": claude_hook.DENIED}), (None, None), ("Yes", None)):
+                message, end = self.ask(agent=agent)
+                self.assertEqual((message.title, message.code, [l for l, _ in message.options], message.window, message.origin, message.switch),
+                                 (f"{agent.name}: app", "git push", ["Allow once", "Deny"], 77, f"{agent.name} ab-1", switch))
+                self.assertNotIn("Harmless", message.detail)  # the agent's own word for it
+                questions.answer(message.question, label)
+                said = end()
+                self.assertEqual(said and said["hookSpecificOutput"], want and {"hookEventName": "PermissionRequest", "decision": want})
+        self.assertEqual(self.posted(), [])
+
+    def test_ends_when_the_user_is_back_or_the_cat_has_gone(self):
+        for agent in (claude_hook.CLAUDE, claude_hook.CODEX):
+            _, end = self.ask(agent=agent)
+            self.front = 77
+            self.assertIsNone(end())
+            self.front = 5
+            _, end = self.ask(agent=agent)
+            with mock.patch.object(desktop, "already_running", lambda: False):
+                self.assertIsNone(end())
+        self.assertEqual((self.posted(), questions.waiting(self.home)), ([], []))
+
+    def test_what_isnt_asked_in_the_bubble_is_told_as_ever(self):
+        def no(want, **kw):
+            self.assertIsNone(self.hook(agent=claude_hook.CODEX, **kw))
+            self.assertEqual(self.posted(), ["needs your permission"] * want)
+            for p in (self.home / "inbox").glob("*.json"):
+                p.unlink()
+            self.assertIsNone(self.hook(**kw) if want else None)  # Claude Code sends a notification for that
+            self.assertEqual((self.posted(), (self.home / "questions").exists()), ([], False))
+        no(1, tool="apply_patch")
+        no(1, asked={"command": "x" * 500})
+        self.front = 77
+        no(1)
+        self.front = 5
+        (self.home / "config.json").write_text('{"answer": true}')
+        no(1)
+        (self.home / "config.json").write_text('{"allow": true, "allow_codex": true}')
+        with mock.patch.object(desktop, "already_running", lambda: False):
+            no(1)
+        self.enterContext(mock.patch.object(claude_hook, "SETTLE", .1))
+        (self.home / "claude" / "ab-1").unlink()  # without the window there is no telling when the user is back
+        no(1)
+
+    def test_waits_a_moment_for_the_window_to_be_noted(self):
+        noted = self.home / "claude" / "ab-1"
+        text = noted.read_text()
+        noted.unlink()
+        threading.Timer(.4, noted.write_text, (text,)).start()
+        message, end = self.ask(agent=claude_hook.CODEX)
+        self.assertEqual(message.window, 77)
+        questions.answer(message.question)
+        end()
+
+    def test_quiet_when_codex_has_something_else_decide(self):
+        self.reviewer("user", "auto_review")
+        self.assertIsNone(self.hook(agent=claude_hook.CODEX))
+        self.assertEqual((self.posted(), (self.home / "questions").exists()), ([], False))
+        self.reviewer("auto_review", "user")
+        message, end = self.ask(agent=claude_hook.CODEX)
+        questions.answer(message.question)
+        end()
+        for path in (None, "nowhere", self.home / "config.json"):  # it doesn't say, so it is told but not waited for
+            self.assertIsNone(self.hook(agent=claude_hook.CODEX, transcript_path=path and str(path)))
+        self.assertEqual(self.posted(), ["needs your permission"] * 3)
+
+    def test_leaves_word_if_nobody_answers(self):
+        with mock.patch.object(claude_hook, "PATIENCE", 60):
+            self.assertIsNone(self.hook(agent=claude_hook.CODEX))
+        self.assertEqual(self.posted(), ["needs your permission"])
 
 
 CALLERS = claude_hook._callers

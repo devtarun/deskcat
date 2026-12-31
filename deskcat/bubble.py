@@ -53,6 +53,11 @@ class Bubble:
         detail = c.create_text(pad, below, anchor="nw", text=f"{mark} {message.detail}".strip(), font=("Segoe UI", 10),
                               fill="#2a1d1a" if message.copy or message.options else colour, width=wide)
         top = c.bbox(detail)[3] + 2 * s
+        if message.code:
+            code = c.create_text(pad + 3 * s, top + s, anchor="nw", text=message.code, font=("Consolas", 10), fill="#2a1d1a", width=wide - 6 * s)
+            end = c.bbox(code)[3] + s
+            c.tag_lower(c.create_rectangle(pad, top, pad + wide, end, fill="#f1e7d6", width=0), code)
+            top = end + 3 * s
         for i, (name, more) in enumerate(message.options):
             tag, inner = f"option{i}", dict(anchor="nw", width=wide - 6 * s)
             texts = [c.create_text(pad + 3 * s, top + s, text=name, font=("Segoe UI Semibold", 9), fill="#2a1d1a", tags=tag, **inner)]

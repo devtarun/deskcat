@@ -28,6 +28,8 @@ class Message:
     origin: str | None = None  # the session of an agent, or the shell, that it is from; what it said before gives way to its latest message, except failures
     question: tuple | None = None  # where an agent waits for the answer, as in questions.py
     options: list = field(default_factory=list)  # what can be picked for one: (label, description)
+    code: str | None = None  # the command it is about, if that is what an agent asks
+    switch: str = "answer"  # the setting it is shown for
     claims: str | None = None  # not a message either, but word that the one with this title is from that origin
 
     @property

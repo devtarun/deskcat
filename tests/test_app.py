@@ -672,6 +672,41 @@ class Asked(Base):
             self.assertIsNone(self.show())
             self.a._set(field, True)
 
+    def test_a_command_to_allow_or_deny(self):
+        path = self.home / "questions" / "ab.json"
+        def ask(switch="allow"):
+            self.a._set(switch, True)
+            path.write_text(json.dumps({"id": str(time.time()), "title": "Codex: app", "question": "wants to run this:", "code": "git push --force\necho done", "switch": switch,
+                                        "origin": "Codex ab", "options": [["Allow once", ""], ["Deny", ""]], "window": 7}))
+            return self.show()
+        self.assertEqual(ask().origin, "Codex ab")
+        texts = [self.a.bubble.canvas.itemcget(i, "text") for i in self.a.bubble.canvas.find_all() if self.a.bubble.canvas.type(i) == "text"]
+        self.assertEqual(texts, ["Codex: app", "wants to run this:", "git push --force\necho done", "Allow once", "Deny"])
+        self.hit("option0", waited=.2)
+        self.assertIsNone(self.told())
+        self.hit("option0")
+        self.assertEqual(self.told(), "Allow once")
+        ask()
+        self.hit("option1")
+        self.assertEqual(self.told(), "Deny")
+        for switch, field in (("allow", "allow"), ("allow_codex", "allow_codex"), ("allow", "messages")):
+            self.assertIsNotNone(ask(switch))
+            self.a._set(field, False)
+            self.assertIsNone(self.show())
+            self.assertFalse(path.exists())  # Codex would wait with its own question for as long as this is there
+            self.a._set("messages", True)
+
+    def test_the_switches_for_permissions(self):
+        for agent, label, field in ((app.claude_hook.CLAUDE, "Claude's permissions", "allow"), (app.claude_hook.CODEX, "Codex's permissions", "allow_codex")):
+            self.patch(app.claude_hook, "installed", lambda agent, one=agent: agent is one)
+            self.assertFalse(self.a.settings[field])
+            with mock.patch.object(app.claude_hook, "set_installed", side_effect=lambda *_, **__: self.assertTrue(self.saved()[field])) as connect:
+                self.choose("Tells you", label)
+                self.choose("Tells you", label)
+            connect.assert_called_once_with(True, agent=agent)
+            self.assertFalse(self.saved()[field])
+            self.a.panel.hide()
+
     def test_the_switch(self):
         self.choose("Tells you")
         self.assertNotIn("Claude's questions", self.a.panel.keys)  # nothing to answer until it is connected

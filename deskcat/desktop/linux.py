@@ -1,5 +1,6 @@
 """The screen, windows and files on Linux. Through X11, which Wayland desktops run too, but there the cat is only told
 about the windows of programs that use X11 as well, and knows the cursor only while it is over one of those.
+On GNOME an extension can tell the rest (`gnome.py`). With it, windows go by GNOME's numbers instead of X's.
 
 GNOME on Wayland ignores the shape of a window except for clicks, so see-through windows are 32 bits deep, with
 the pixel of the key colour set to nothing at all. Tk can draw neither photos nor text in those: see PHOTOS and `plain`.
@@ -17,7 +18,8 @@ from ctypes import byref
 from functools import lru_cache
 from pathlib import Path
 
-from . import proc
+from . import bus, gnome, proc
+from .bus import load
 
 NAME = "Linux"
 PHOTOS = False
@@ -40,21 +42,13 @@ class _Rectangle(ctypes.Structure):
 
 # --- talking to X ----------------------------------------------------------------------------
 
-def _load(name, **functions):
-    """A library, given {function: (what it returns, *what it takes)}."""
-    library = ctypes.CDLL(name)
-    for function, (returns, *takes) in functions.items():
-        getattr(library, function).restype, getattr(library, function).argtypes = returns, takes
-    return library
-
-
 _Failed = ctypes.CFUNCTYPE(INT, P, P)
 
 
 @lru_cache(maxsize=None)
 def _x():
     """(Xlib, our own connection, the window behind all others). Any thread may use it."""
-    x = _load("libX11.so.6", XInitThreads=(INT,), XOpenDisplay=(P, ctypes.c_char_p), XDefaultRootWindow=(XID, P), XFlush=(INT, P), XFree=(INT, P),
+    x = load("libX11.so.6", XInitThreads=(INT,), XOpenDisplay=(P, ctypes.c_char_p), XDefaultRootWindow=(XID, P), XFlush=(INT, P), XFree=(INT, P),
               XSetErrorHandler=(P, P), XInternAtom=(XID, P, ctypes.c_char_p, INT), XQueryPointer=(INT, P, XID, P, P, P, P, P, P, P),
               XQueryTree=(INT, P, XID, P, P, P, P), XGetGeometry=(INT, P, XID, P, P, P, P, P, P, P), XRaiseWindow=(INT, P, XID), XSetInputFocus=(INT, P, XID, INT, XID),
               XMapWindow=(INT, P, XID), XUnmapWindow=(INT, P, XID), XGetDefault=(ctypes.c_char_p, P, ctypes.c_char_p, ctypes.c_char_p),
@@ -121,6 +115,7 @@ def _size(window):
 
 def become_dpi_aware():
     x, d, _ = _x()  # before Tk, so that what Tk doesn't expect to fail comes to us
+    gnome.watch()
     try:
         return max(1, float(x.XGetDefault(d, b"Xft", b"dpi") or 96) / 96)
     except ValueError:
@@ -159,44 +154,31 @@ def perch():
     return 0, w, h
 
 
+_last = None, 0.0  # where X last saw the cursor go, and when
+
+
 def cursor():
-    return _pointer()[:2]
+    """X knows it to the moment, but under Wayland only over its own windows. Elsewhere it stands still for X."""
+    global _last
+    at, now = _pointer()[:2], time.monotonic()
+    if at != _last[0]:
+        _last = at, now if _last[0] else 0.0
+    look = gnome.seen()
+    return at if not look or now - _last[1] < .1 else _pixels(look, *look.cursor)
 
 
 def mouse_down():
-    return bool(_pointer()[2] & 1 << 8)  # Button1Mask
+    look = gnome.seen()
+    return bool(_pointer()[2] & 1 << 8 or look and look.down)  # Button1Mask
 
 
-# --- D-Bus, which knows how long the user has been away ---------------------------------------------
-
-@lru_cache(maxsize=None)
-def _bus():
-    """(gio, glib, the session's bus)"""
-    glib = _load("libglib-2.0.so.0", g_variant_print=(P, P, INT), g_variant_parse=(P, P, ctypes.c_char_p, P, P, P), g_free=(None, P), g_variant_unref=(None, P))
-    gio = _load("libgio-2.0.so.0", g_bus_get_sync=(P, INT, P, P),
-                g_dbus_connection_call_sync=(P, P, *[ctypes.c_char_p] * 4, P, P, INT, INT, P, P))
-    bus = gio.g_bus_get_sync(2, None, None)
-    if not bus:
-        raise OSError("no session bus")
-    return gio, glib, bus
+def _pixels(look, *places):
+    """GNOME's units in pixels of X, which are smaller if everything is drawn bigger."""
+    scale = _size(_x()[2])[0] / look.size[0]
+    return tuple(round(place * scale) for place in places)
 
 
-def _call(name, path, method, arguments="()", wait=300, start=False):
-    """What a method answers. That and the arguments are as GLib writes them down. Raises OSError if there is no answer."""
-    gio, glib, bus = _bus()
-    interface, _, method = method.rpartition(".")
-    given = glib.g_variant_parse(None, arguments.encode(), None, None, None)  # which the call takes care of
-    answer = gio.g_dbus_connection_call_sync(bus, name.encode(), path.encode(), interface.encode(), method.encode(), given, None,
-                                             0 if start else 1, wait, None, None)
-    if not answer:
-        raise OSError(f"{name} didn't answer")
-    words = glib.g_variant_print(answer, 0)
-    try:
-        return ctypes.string_at(words).decode()
-    finally:
-        glib.g_free(words)
-        glib.g_variant_unref(answer)
-
+# --- how long the user has been away ----------------------------------------------------------
 
 _quiet = 0, 0.0  # how often in a row GNOME didn't answer, and until when to leave it alone
 
@@ -205,7 +187,7 @@ def idle_seconds():
     global _quiet
     if time.monotonic() >= _quiet[1]:
         try:
-            idle = int(re.search(r"\d+(?=,\))", _call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
+            idle = int(re.search(r"\d+(?=,\))", bus.call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
                                                "org.gnome.Mutter.IdleMonitor.GetIdletime"))[0]) / 1000
             _quiet = 0, 0.0
             return idle
@@ -221,7 +203,7 @@ class _Idle(ctypes.Structure):
 @lru_cache(maxsize=None)
 def _saver():
     try:
-        return _load("libXss.so.1", XScreenSaverQueryInfo=(INT, P, XID, P))
+        return load("libXss.so.1", XScreenSaverQueryInfo=(INT, P, XID, P))
     except OSError:
         return None
 
@@ -251,7 +233,7 @@ def clear(root, key):
         like = root.deskcat_like = tk.Toplevel(root, visual="truecolor 32", colormap="new")
         like.withdraw()
         like.update_idletasks()
-        lib = _load(f"libtk{tk.TkVersion}.so", Tk_MainWindow=(P, P), Tk_NameToWindow=(P, P, ctypes.c_char_p, P),
+        lib = load(f"libtk{tk.TkVersion}.so", Tk_MainWindow=(P, P), Tk_NameToWindow=(P, P, ctypes.c_char_p, P),
                     Tk_GetColor=(ctypes.POINTER(_Color), P, P, ctypes.c_char_p))
         tcl = root.tk.interpaddr()
         window = lib.Tk_NameToWindow(tcl, str(like).encode(), lib.Tk_MainWindow(tcl))
@@ -280,7 +262,7 @@ def solid(window, rectangles, x=0, y=0):
 
 @lru_cache(maxsize=None)
 def _ext():
-    return _load("libXext.so.6", XShapeCombineRectangles=(None, P, XID, INT, INT, INT, P, INT, INT, INT))
+    return load("libXext.so.6", XShapeCombineRectangles=(None, P, XID, INT, INT, INT, P, INT, INT, INT))
 
 
 def unseen(window, key):
@@ -358,10 +340,12 @@ def set_visible(hwnd, visible):
     x.XFlush(d)
 
 
-# --- other programs' windows, as far as they are X's ----------------------------------------
+# --- other programs' windows, as far as they are X's, or GNOME tells ---------------------------
 
 def focused():
-    """The window the user is typing in. If it isn't one of X, that is None, or a number that no window has."""
+    """The window the user is typing in. If there is no telling, that is None, or a number that no window has."""
+    if look := gnome.seen():
+        return look.focused
     try:
         return next(iter(_property(_x()[2], "_NET_ACTIVE_WINDOW", 1)), 0) or None
     except OSError:
@@ -369,11 +353,15 @@ def focused():
 
 
 def windows_by_process():
+    out = {}
+    if look := gnome.seen():
+        for number, window in look.windows.items():
+            out.setdefault(window.pid, []).append(number)
+        return out
     try:
         root = _x()[2]
     except OSError:
         return {}
-    out = {}
     for window in reversed(_property(root, "_NET_CLIENT_LIST_STACKING")):
         if pid := _property(window, "_NET_WM_PID", 1):
             out.setdefault(pid[0], []).append(window)
@@ -389,7 +377,30 @@ def title(hwnd):
 
 
 def has_title(hwnd):
-    return bool(title(hwnd))
+    look = gnome.seen()
+    return hwnd in look.windows if look else bool(title(hwnd))  # GNOME has only told about real ones
+
+
+def open_windows(ignore):
+    look = gnome.seen()
+    return [(number, _pixels(look, *window.bounds), True) for number, window in look.windows.items() if window.is_ & gnome.HERE] if look else []
+
+
+def frame(hwnd):
+    look = gnome.seen()
+    window = look and look.windows.get(hwnd)
+    return _pixels(look, *window.bounds) if window and window.is_ & gnome.HERE else None
+
+
+def minimize_button(hwnd, dpi):
+    look = gnome.seen()
+    window = look and look.windows.get(hwnd)
+    if not window or not window.is_ & gnome.MINIMIZES or (at := gnome.minimize_button(window.bounds[2])) is None:
+        return None
+    return _pixels(look, at)[0]
+
+
+minimize = gnome.minimize
 
 
 class _Message(ctypes.Structure):
@@ -398,6 +409,9 @@ class _Message(ctypes.Structure):
 
 
 def bring_up(hwnd):
+    if gnome.seen():
+        gnome.bring_up(hwnd)
+        return
     x, d, root = _x()
     message = _Message(33, 0, 1, d, hwnd, _atom("_NET_ACTIVE_WINDOW"), 32, (2, 0, 0, 0, 0))  # ClientMessage, on behalf of the user
     x.XSendEvent(d, root, 0, 0x180000, byref(message))  # to whoever looks after the windows
@@ -405,6 +419,9 @@ def bring_up(hwnd):
 
 
 def fullscreen_app():
+    if look := gnome.seen():
+        window = look.windows.get(look.focused)
+        return bool(window and window.is_ & gnome.HERE and window.is_ & gnome.FULLSCREEN)
     window = focused()
     return bool(window) and _atom("_NET_WM_STATE_FULLSCREEN") in _property(window, "_NET_WM_STATE")
 
@@ -418,7 +435,7 @@ def open_file(path):
 def reveal(path):
     """In the user's own file manager, with the file picked."""
     try:
-        _call("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+        bus.call("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
               f'(["{Path(path).as_uri()}"], "")', wait=3000, start=True)
     except OSError:
         open_file(Path(path).parent)

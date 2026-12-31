@@ -751,7 +751,7 @@ class App(Answers):
         now = datetime.now()
         reminders = [Row(f"{ask.say(datetime.fromtimestamp(r[0]), now)}: {r[1]}", lambda r=r: self._forget_reminder(r),
                          button="Cancel it", stays=True) for r in have["reminders"]]
-        starts = desktop.autostart_enabled()
+        starts, sight = desktop.autostart_enabled(), desktop.sight()
         agents = [(name, agent, claude_hook.installed(agent=agent)) for name, agent in (("Claude Code", claude_hook.CLAUDE), ("Codex", claude_hook.CODEX))]
         here = [Row(label, lambda switch=switch, agent=agent: self._answer_here(switch, agent), have["messages"], have[switch])
                 for label, switch, (_, agent, is_on) in (("Claude's questions", "answer", agents[0]), ("Claude's permissions", "allow", agents[0]),
@@ -789,6 +789,7 @@ class App(Answers):
                 *([Part("Reminders", "lines", reminders, 3)] if reminders else [])],
             "Settings": [
                 Part("On my desktop, the cat may", "switches", [
+                    *([Row("See windows (sign out once)" if sight == "waiting" else "See windows", lambda: self._see(sight == "off"), ticked=sight != "off")] if sight else []),
                     *given("climb", toggle("Climb on windows", "climb")),
                     *given("prank", toggle("Minimise windows", "prank", have["climb"])),
                     *given("icons", toggle("Play with taskbar icons", "icons")),
@@ -896,6 +897,19 @@ class App(Answers):
                 self.mail.append(inbox.Message("One more step in Codex", "Type /hooks there and trust deskcat", mark=""))
         except (OSError, ValueError, AttributeError, TypeError):
             self.mail.append(inbox.Message(agent.name, "couldn't update its settings", False))
+
+    def _see(self, on):
+        """Let the cat see other programs' windows, on systems that keep them from it."""
+        try:
+            desktop.set_sight(on)
+        except OSError:
+            self.mail.append(inbox.Message("Seeing windows", "couldn't change that", False))
+            return
+        if on:
+            self.settings["prank"] = True  # they were switched off while they couldn't be done
+            self._set("climb", True)
+            if desktop.sight() == "waiting":
+                self.mail.append(inbox.Message("One more step", "Sign out and in again for it to work", mark=""))
 
     def _answer_here(self, switch, agent):
         self._set(switch, not self.settings[switch])

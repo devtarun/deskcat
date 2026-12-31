@@ -14,7 +14,7 @@ from unittest import mock
 from deskcat import desktop, pc, watch, windows
 
 if sys.platform == "linux":
-    from deskcat.desktop import linux, proc
+    from deskcat.desktop import gnome, linux, proc
 
 KEY = "#010203"
 
@@ -38,7 +38,7 @@ class Windows(unittest.TestCase):
         self.root.update()
 
     def test_clicks_go_through_where_nothing_is_drawn(self):
-        lib = linux._load("libXext.so.6", XShapeGetRectangles=(linux.P, linux.P, linux.XID, linux.INT, linux.P, linux.P))
+        lib = linux.load("libXext.so.6", XShapeGetRectangles=(linux.P, linux.P, linux.XID, linux.INT, linux.P, linux.P))
         for shown in (False, True):
             window = windows.make(self.root, KEY, KEY)
             if shown:
@@ -247,10 +247,122 @@ class Processes(unittest.TestCase):
     def test_asks_again_how_long_the_user_was_away(self):
         now = [100]
         with mock.patch.object(linux, "_quiet", (0, 0.0)), mock.patch.object(linux, "_idle_x", return_value=0), \
-                mock.patch.object(linux.time, "monotonic", lambda: now[0]), mock.patch.object(linux, "_call", side_effect=(OSError, "(uint64 7000,)")) as call:
+                mock.patch.object(linux.time, "monotonic", lambda: now[0]), mock.patch.object(linux.bus, "call", side_effect=(OSError, "(uint64 7000,)")) as call:
             self.assertEqual((desktop.idle_seconds(), desktop.idle_seconds(), call.call_count), (0, 0, 1))  # and then left alone for a while
             now[0] = 106
             self.assertEqual(desktop.idle_seconds(), 7)
+
+
+
+@unittest.skipUnless(sys.platform == "linux", "only for Linux")
+class Sight(unittest.TestCase):
+    """What GNOME tells through our extension, without a GNOME."""
+
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.lists = {"enabled-extensions": "@as []", "disabled-extensions": f"['x@y', '{gnome.NAME}']", "button-layout": "'icon:minimize,maximize,close'"}
+        self.answer, self.version = None, "(<'50.1'>,)"
+        for target, name, value in ((gnome, "THEIRS", Path(folder, "extensions", gnome.NAME)), (gnome, "_settings", self.settings), (gnome.bus, "call", self.call),
+                                    (gnome, "PATIENCE", 0), (gnome, "_watching", None), (gnome, "_seen", None), (linux, "_last", (None, 0.0)), (linux, "_pointer", lambda: (5, 6, 0)),
+                                    (linux, "_size", lambda _: (1280, 800))):
+            self.enterContext(mock.patch.object(target, name, value))
+        self.enterContext(mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}))
+        gnome._version.cache_clear(), gnome._buttons.cache_clear()
+        self.told = []
+
+    def settings(self, do, schema, key, value=None):
+        if do == "get":
+            return self.lists[key]
+        self.lists[key] = value
+
+    def call(self, name, path, method, arguments="()", wait=300, start=False):
+        if method.endswith("Get"):
+            if self.version is None:
+                raise OSError
+            return self.version
+        if self.answer is None:
+            raise OSError
+        self.told.append((method.rpartition(".")[2], arguments))
+        return self.answer
+
+    def switched_on(self, answer="([int64 100, 200, 1, 1280, 800, 7, 7, 40, 10, 50, 600, 400, 5, 8, 41, 0, 0, 1280, 800, 6, 9, 40, 1, 2, 3, 4, 4],)"):
+        gnome.switch(True)
+        self.answer = answer
+
+    def test_on_and_off(self):
+        self.assertEqual((desktop.sight(), gnome.installed()), ("off", False))
+        gnome.switch(True)
+        self.assertEqual((desktop.sight(), gnome.installed()), ("waiting", True))
+        self.assertEqual((self.lists["enabled-extensions"], self.lists["disabled-extensions"]), (f"['{gnome.NAME}']", "['x@y']"))
+        gnome.switch(True)  # twice is the same as once
+        self.assertEqual(self.lists["enabled-extensions"], f"['{gnome.NAME}']")
+        self.answer = "([int64 1, 2, 0, 1280, 800, 0],)"
+        self.assertEqual(desktop.sight(), "on")
+        self.lists["enabled-extensions"] = f"['a@b', '{gnome.NAME}']"
+        gnome.switch(False)
+        self.assertEqual((desktop.sight(), self.lists["enabled-extensions"], gnome.THEIRS.exists()), ("off", "['a@b']", False))
+
+    def test_only_offered_where_it_works(self):
+        self.version = "(<'51.0'>,)"
+        self.assertIsNone(desktop.sight())
+        gnome._version.cache_clear()
+        self.version = None  # GNOME is busy, which isn't remembered
+        self.assertIsNone(desktop.sight())
+        self.version = "(<'50.1'>,)"
+        self.assertEqual(desktop.sight(), "off")
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "KDE"}):
+            self.assertIsNone(desktop.sight())
+        with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}):
+            self.assertIsNone(desktop.sight())
+
+    def test_an_update_reaches_the_copy(self):
+        gnome.switch(True)
+        (gnome.THEIRS / "extension.js").write_text("old")
+        gnome.renew()
+        self.assertEqual((gnome.THEIRS / "extension.js").read_bytes(), (gnome.OURS / "extension.js").read_bytes())
+
+    def test_what_it_tells(self):
+        self.switched_on()
+        self.assertEqual((desktop.cursor(), desktop.mouse_down(), desktop.focused()), ((100, 200), True, 7))
+        self.assertEqual(desktop.windows_by_process(), {40: [7, 9], 41: [8]})
+        self.assertEqual(desktop.open_windows(()), [(7, (10, 50, 610, 450), True)])  # 8 is on another workspace, and 9 minimised
+        self.assertEqual((desktop.frame(7), desktop.frame(8), desktop.frame(5)), ((10, 50, 610, 450), None, None))
+        self.assertEqual((desktop.has_title(7), desktop.has_title(5), desktop.fullscreen_app()), (True, False, False))
+        self.assertEqual((desktop.minimize_button(7, 1), desktop.minimize_button(5, 1)), (610 - 97, None))
+        desktop.minimize(7), desktop.bring_up(8)
+        self.assertEqual([t for t in self.told if t[0] != "Look"], [("Minimize", "(int64 7,)"), ("BringUp", "(int64 8,)")])
+
+    def test_fullscreen(self):
+        self.switched_on("([int64 0, 0, 0, 1280, 800, 7, 7, 40, 0, 0, 1280, 800, 3],)")
+        self.assertTrue(desktop.fullscreen_app())
+
+    def test_a_layout_without_that_button(self):
+        self.switched_on()
+        self.lists["button-layout"] = "'close,minimize:'"
+        self.assertIsNone(desktop.minimize_button(7, 1))
+
+    def test_a_screen_that_is_drawn_bigger(self):
+        self.switched_on()
+        with mock.patch.object(linux, "_size", lambda _: (2560, 1600)):
+            self.assertEqual((desktop.cursor(), desktop.frame(7)), ((200, 400), (20, 100, 1220, 900)))
+
+    def test_x_is_quicker_while_the_cursor_is_over_the_cat(self):
+        self.switched_on()
+        now = [50.0]
+        with mock.patch.object(linux.time, "monotonic", lambda: now[0]):
+            self.assertEqual(desktop.cursor(), (100, 200))
+            with mock.patch.object(linux, "_pointer", lambda: (102, 200, 0)):
+                self.assertEqual(desktop.cursor(), (102, 200))
+                now[0] += .2
+                self.assertEqual(desktop.cursor(), (100, 200))
+
+    def test_nobody_answers(self):
+        gnome.switch(True)
+        with mock.patch.object(linux, "_property", return_value=[]):
+            self.assertEqual((desktop.cursor(), desktop.focused(), desktop.windows_by_process(), desktop.open_windows(()), desktop.frame(7), desktop.minimize_button(7, 1)),
+                             ((5, 6), None, {}, [], None, None))
+            desktop.minimize(7)
+            desktop.bring_up(7)
 
 
 if __name__ == "__main__":

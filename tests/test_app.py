@@ -45,7 +45,8 @@ class Base(unittest.TestCase):
             "idle_seconds": lambda: desk.idle, "fullscreen_app": lambda: desk.full, "covered": lambda _: desk.covered,
             "open_windows": lambda _: [(h, b, True) for h, b in desk.windows.items()], "frame": desk.windows.get,
             "minimize_button": lambda h, _: desk.windows[h][2] - 115, "minimize": None, "bring_up": None,
-            "raise_above_taskbar": None, "set_visible": None, "typed": None, "appear": None, "vanish": None, "autostart_enabled": lambda: False, "set_autostart": None}.items()}
+            "raise_above_taskbar": None, "set_visible": None, "typed": None, "appear": None, "vanish": None, "autostart_enabled": lambda: False, "set_autostart": None,
+            "sight": lambda: None, "set_sight": None}.items()}
         self.patch(workshop.Workshop, "_appear", lambda _: None)  # it would take the focus
         self.a = a = app.App()
         self.addCleanup(self.close)
@@ -818,6 +819,24 @@ class Menu(Base):
                     self.assertTrue(a.panel.open)
         self.assertEqual({r.label for parts in a._contents().tabs.values() for p in parts if p.kind == "switches" for r in p.rows},
                          {label for labels in switches.values() for label in labels} | {"Claude Code is done", "Codex is done"}, "a new switch: add it to this test")
+
+    def test_may_have_to_ask_before_it_sees_windows(self):
+        a, sight = self.a, ["off"]
+        self.assertNotIn("See windows", self.rows())
+        self.patch(desktop, "sight", lambda: sight[0])
+        switch = self.patch(desktop, "set_sight", mock.Mock(side_effect=lambda on: sight.__setitem__(0, "waiting" if on else "off")))
+        a.settings["climb"] = a.settings["prank"] = False  # as when it can't be done
+        row = self.rows()["See windows"]
+        self.assertIs(row.ticked, False)
+        row.do()
+        self.assertEqual((a.settings["climb"], a.settings["prank"], a.mail[-1].title), (True, True, "One more step"))
+        row = self.rows()["See windows (sign out once)"]
+        self.assertIs(row.ticked, True)
+        row.do()
+        self.assertEqual([c.args for c in switch.call_args_list], [(True,), (False,)])
+        switch.side_effect = OSError
+        self.rows()["See windows"].do()
+        self.assertFalse(a.mail[-1].ok)
 
     def test_everything_the_cat_can_be_told_to_do(self):
         a = self.a

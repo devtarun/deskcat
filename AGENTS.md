@@ -2,7 +2,7 @@
 
 This file provides guidance to coding agents, and to anyone else, working with the code in this repository. `CLAUDE.md` only points here.
 
-deskcat is a pixel-art cat that lives on top of the Windows taskbar. It is being brought to Linux, where it does most of what it does on Windows, but not climb windows, take files dropped on it, play with icons, or allow commands in the bubble. It needs Python 3.14 and the standard library only (tkinter + ctypes): there is nothing to install, and nothing to build unless you want `deskcat.exe`. On Ubuntu, tkinter is a package of its own (`python3-tk`).
+deskcat is a pixel-art cat that lives on top of the Windows taskbar. It is being brought to Linux, where it does most of what it does on Windows, but not take files dropped on it or play with icons. It needs Python 3.14 and the standard library only (tkinter + ctypes): there is nothing to install, and nothing to build unless you want `deskcat.exe`. On Ubuntu, tkinter is a package of its own (`python3-tk`).
 
 ## Commands
 
@@ -39,7 +39,7 @@ The cat has no gender: write "the cat" or "it" in anything shown, in the docs an
 
 Each tick, `app.py` builds a `World` (taskbar ledge, cursor, idle time, hour) from `desktop`, passes it to `Cat.update` in `brain.py`, and draws the `Frame` it returns using `sprites.py`. `brain.py` and `sprites.py` import neither Tk nor Windows APIs, which is what lets the tests simulate hours of behaviour in seconds. Keep it that way.
 
-**The system underneath.** Only the `deskcat/desktop` package may know which system this is: everything else asks it, as `desktop.cursor()`, and never imports `ctypes` or anything in the package directly. On Windows its functions come from `win32.py` (screen, windows, focus, autostart), `programs.py` (processes, processor, battery), `files.py` (drops, drags, clipboard) and `uia.py` (taskbar icons), on Linux from `linux.py` (screen, windows, files, autostart) and `proc.py` (processes, processor, battery). `other.py` has every one of them doing nothing, and says what each must answer: a new function has to be added there too, which `tests/test_desktop.py` checks. `desktop.CAN` lists the optional abilities (`EVERYTHING`) this system has. One that is missing is taken out of the menu (`given` in `app.py`), and its setting is forced off when settings are loaded. While `desktop.READY` is false, `main` refuses to start. The logic built on these facts (`watch.py`, `pc.py`, `downloads.py`) is the same everywhere.
+**The system underneath.** Only the `deskcat/desktop` package may know which system this is: everything else asks it, as `desktop.cursor()`, and never imports `ctypes` or anything in the package directly. On Windows its functions come from `win32.py` (screen, windows, focus, autostart), `programs.py` (processes, processor, battery), `files.py` (drops, drags, clipboard) and `uia.py` (taskbar icons), on Linux from `linux.py` (screen, windows, files, autostart) `proc.py` (processes, processor, battery) and `gnome.py` (the cursor and windows under Wayland). `other.py` has every one of them doing nothing, and says what each must answer: a new function has to be added there too, which `tests/test_desktop.py` checks. `desktop.CAN` lists the optional abilities (`EVERYTHING`) this system has. One that is missing is taken out of the menu (`given` in `app.py`), and its setting is forced off when settings are loaded. While `desktop.READY` is false, `main` refuses to start. The logic built on these facts (`watch.py`, `pc.py`, `downloads.py`) is the same everywhere.
 
 `tests/test_windows.py` asks Windows itself and `tests/test_linux.py` Linux, and both are skipped elsewhere; everything else has to pass on any system. GitHub can run all the tests on Windows, Linux and macOS (`.github/workflows/tests.yml`), but only when asked: `gh workflow run tests.yml --ref <branch>`.
 
@@ -92,14 +92,22 @@ Keep pranks reversible, and switchable from the menu. The menu is a panel (`pane
 - GNOME takes no notice of the shape of a window when drawing it. So see-through windows are 32 bits deep, with the key colour changed to one that is fully clear (`clear`). Tk can't draw photos with holes or any text in those, hence a bitmap for each colour (`PHOTOS`)
 - Clicks go through only where `solid` hasn't said that something is drawn. That has to be told to the outer window, as Tk wraps each in another one that exists once it has been shown (`_outer`)
 - A window without a frame can't get the keyboard, and any other is always behind those. So the menu and the ask box have a companion of one pixel which gets it and passes it on (`typed`). It must have it again before it leaves, or the desktop doesn't give it back to the app the user was in (`vanish`)
-- The cursor is only known while it is over one of the cat's windows, and Wayland apps can't be seen at all
+- The cursor is only known while it is over one of the cat's windows, and Wayland apps can't be seen at all. That is what the extension is for
 
 **Processes on Linux** (`proc.py`) come from `/proc`, tried on the same Ubuntu:
 - Only its parent is told how a process ended. Linux 6.15 and later tell others too (`PIDFD_GET_INFO`, as long as the pidfd was opened while it ran). On older ones `outcome` gives None and the cat says "ended after"
 - A process has no end time once it is gone, so it is noted when `wait_for` sees it end
 - The kernel keeps 15 letters of a name, and a script run by an interpreter goes by either name. `_name` and `_script` turn both into the script's, so that `codex`, `npm` and `./build.sh` are recognised
 - Wayland doesn't say who has windows. A program started from a terminal counts as an app if it has loaded GTK, Qt or Tk (`draws`)
-- Without a window to go by, the cat can't tell which terminal the user is in, so permissions are left to the terminal there
+- Without a window to go by, the cat can't tell which terminal the user is in, so without the extension permissions are left to the terminal there
+
+**The GNOME extension** (`gnome.py`, and `extension/`, which runs inside GNOME) tells what Wayland keeps from the cat: cursor, windows, and which one the user is in. It also minimises windows and brings them up. "See windows" in the menu puts it in the user's folder of extensions and on GNOME's list (`desktop.set_sight`).
+- GNOME only looks for new extensions, and new versions of them, at sign-in. Until then `desktop.sight()` is "waiting"
+- "climb" and "prank" are in `desktop.CAN` if it was installed when the cat started
+- A mistake in it can disturb the user's whole desktop, so it does as little as possible. Any program of the user can ask it too, so it doesn't tell titles
+- GNOME refuses an extension that doesn't name its version. Try it on a new one before adding that to `metadata.json`: until then the menu doesn't offer it
+- An answer takes about 4 ms, so a thread asks, 30 times a second while something moves and 5 times otherwise (`_watch`). An agent's hook asks once
+- Windows go by GNOME's numbers then, not X's, and places are in its units, which `_pixels` turns into X's
 
 **Window constraints.**
 - Transparency is a colour key, not alpha: pixels are fully on or off, which is why effects shrink instead of fading. Clicks pass through transparent pixels, so when repeated clicks make the cat roll over (`_belly`), `App.window`, nearly invisible, catches the ones still coming.

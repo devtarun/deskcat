@@ -29,11 +29,11 @@ class Fits(unittest.TestCase):
             self.assertIsNone(questions.fits(no), no)
 
     def test_a_command_is_shown_whole_or_not_at_all(self):
-        self.assertEqual(questions.command({"command": " git push\r\n\techo é\n", "description": "Push", "timeout": 5}), "git push\n    echo é")
+        self.assertEqual(questions.command({"command": " git push\n  echo é \n", "description": "Push", "timeout": 5}), " git push\n  echo é \n")  # just as it is
         self.assertEqual(questions.command({"command": "ls", "dangerouslyDisableSandbox": False}), "ls")
         for no in (None, {}, [], {"command": 5}, {"command": " "}, {"command": "x" * 401}, {"command": "\n".join("abcdefghijklm")},
                    {"command": "ls", "dangerouslyDisableSandbox": True}, {"command": "ls", "something new": 1},
-                   {"command": "echo \u202egnp.exe"}, {"command": "rm a\u200bb"}, {"command": "echo hi\rrm -rf /"}, {"command": "a\x1b[2Kb"}):
+                   {"command": "echo \u202egnp.exe"}, {"command": "rm a\u200bb"}, {"command": "echo hi\rrm -rf /"}, {"command": "ls\r\npwd"}, {"command": "rm 'a\tb'"}, {"command": "\tls"}, {"command": "ls\u2028"}, {"command": "\x1cls"}, {"command": "a\x1b[2Kb"}):
             self.assertIsNone(questions.command(no), no)
 
 

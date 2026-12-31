@@ -121,7 +121,9 @@ class Agents(unittest.TestCase):
 
     def test_ours_or_not(self):
         for words, ours in (("C:/Users/a b/Programs/deskcat/deskcat.exe mcp", True), (r"D:\deskcat-main\run.pyw mcp", True),
-                            ("npx deskcat", False), ("C:/deskcat/other.exe", False)):
+                            ("npx deskcat", False), ("C:/deskcat/other.exe", False),
+                            ("/home/me/.local/share/deskcat/deskcat mcp", True), ("  Command: /home/me/Downloads/deskcat-linux\n  Args: mcp", True),
+                            ("/usr/bin/deskcat mcp", False), ("node /opt/deskcat/deskcat.js", False), ("/opt/deskcat/deskcat/server mcp", False), ("npx deskcat-linux", False)):
             self.assertEqual(bool(connect.OURS.search(words)), ours, words)
 
 
@@ -133,7 +135,7 @@ class Installing(unittest.TestCase):
         self.out = False
         for target, name, value in ((connect, "EXE", self.exe), (claude_hook, "EXE", self.exe), (sys, "executable", str(self.source)),
                                     (desktop, "already_running", lambda: self.out), (desktop, "add_shortcut", lambda _: "the Start menu"),
-                                    (desktop, "launch", self.launch)):
+                                    (desktop, "launch", self.launch), (desktop, "sight", lambda: None)):  # not whoever runs the tests
             self.enterContext(mock.patch.object(target, name, value))
         self.enterContext(mock.patch.object(sys, "frozen", True, create=True))
 
@@ -214,6 +216,18 @@ class Installing(unittest.TestCase):
             self.assertIn("Removed " + str(self.exe), self.uninstall()[0])
         self.assertFalse(self.exe.parent.exists())
         self.assertEqual(len(list(self.home.glob("deskcat-removed-*.tmp"))), 1)
+
+    def test_uninstalling_takes_its_sight_away(self):
+        for sight, asked in (("on", 1), ("waiting", 1), ("off", 0), (None, 0)):
+            connect.install()
+            self.out = False
+            with mock.patch.object(desktop, "sight", lambda: sight), mock.patch.object(desktop, "set_sight") as switch:
+                said = self.uninstall()[0]
+            self.assertEqual((switch.call_args_list, "windows" in said), ([mock.call(False)] * asked, bool(asked)))
+        connect.install()
+        self.out = False
+        with mock.patch.object(desktop, "sight", lambda: "on"), mock.patch.object(desktop, "set_sight", side_effect=OSError):
+            self.assertIn("extension couldn't", self.uninstall()[0])
 
     def test_stays_while_an_agent_still_counts_on_it(self):
         connect.install()

@@ -1,4 +1,4 @@
-"""Puts deskcat.exe in its place, or takes it away again, and connects the cat to Claude Code and Codex. Run from the command line; no Tk in here.
+"""Puts deskcat, as one program, in its place, or takes it away again, and connects the cat to Claude Code and Codex. Run from the command line; no Tk in here.
 
 Connecting an agent takes three things: the MCP server (command.py), a skill that says when to use it, and the hooks
 (claude_hook.py). Each says what it changed. Something called deskcat that isn't ours is left alone, here and when disconnecting.
@@ -20,7 +20,7 @@ from .command import Refused
 
 EDITION = ""  # what a build with more in it than this one calls itself, so that this one won't replace it
 MARK = "<!-- Written by deskcat, which replaces it when connecting and removes it when disconnecting. -->"
-OURS = re.compile(r'''deskcat[^\\/"]*\.exe|deskcat[^\\/"]*[\\/]+run\.pyw''', re.I)
+OURS = re.compile(r'''deskcat[^\\/"]*\.exe|deskcat[^\\/"]*[\\/]+run\.pyw|/deskcat/deskcat(?![\w./-])|/deskcat-linux[^/"\s]*''', re.I)
 SKILL = """---
 name: deskcat
 description: Speak to the user through deskcat, the pixel-art cat on their {spot}. Use it when something they are waiting for ends or fails while they may be looking elsewhere, when you need a decision from them, and when they mention the cat.
@@ -193,9 +193,9 @@ def autostart(switch):
 
 
 def install(wait=15):
-    """Copy this .exe to where it stays, and let the cat out. Doing it again updates it."""
+    """Copy this program to where it stays, and let the cat out. Doing it again updates it."""
     if not getattr(sys, "frozen", False):
-        raise Refused("Only deskcat.exe needs installing. With Python, just start run.pyw")
+        raise Refused("Only the download needs installing. With Python, just start run.pyw")
     if desktop.already_running():
         raise Refused("The cat is out. Right-click it, choose Goodbye, and try again")
     source, lines = Path(sys.executable), []
@@ -207,6 +207,7 @@ def install(wait=15):
         _tidy()
         new = EXE.with_name("new.tmp")
         shutil.copyfile(source, new)
+        new.chmod(0o755)  # which a download isn't on Linux, and Windows doesn't care
         if update:  # an agent may be using it, and a program that runs can be renamed but not replaced
             EXE.rename(EXE.with_name(f"old-{time.time_ns()}.tmp"))
         new.rename(EXE)
@@ -218,12 +219,12 @@ def install(wait=15):
         if place := desktop.add_shortcut(EXE):
             lines.append(f"Added to {place}")
     except OSError:
-        lines.append("It couldn't be added to the Start menu")
+        lines.append("It couldn't be added to your other apps")
     desktop.launch(EXE)
     until = time.monotonic() + wait
     while not desktop.already_running():
         if time.monotonic() > until:
-            raise Refused("\n".join([*lines, "The cat didn't come out. Windows or an antivirus may be holding it back"]))
+            raise Refused("\n".join([*lines, "The cat didn't come out. " + desktop.HINT]))
         time.sleep(.2)
     return "\n".join([*lines, "The cat is out"])
 
@@ -231,7 +232,7 @@ def install(wait=15):
 def uninstall():
     """Undo `install`, `connect` and `autostart`. The user's settings stay."""
     if not getattr(sys, "frozen", False):
-        raise Refused("Only deskcat.exe can be uninstalled. With Python, run disconnect and autostart off, and delete the folder")
+        raise Refused("Only the download can be uninstalled. With Python, run disconnect and autostart off, and delete the folder")
     if desktop.already_running():
         raise Refused("The cat is out. Right-click it, choose Goodbye, and try again")
     try:
@@ -241,11 +242,17 @@ def uninstall():
     if desktop.autostart_enabled(EXE) or desktop.autostart_enabled(sys.executable):  # and not another copy of the user's
         desktop.set_autostart(False)
         lines.append("It won't come out when you sign in any more")
+    if desktop.sight() in ("on", "waiting"):
+        try:
+            desktop.set_sight(False)
+            lines.append("It can't see your windows any more")
+        except OSError:
+            lines.append("Its GNOME extension couldn't be removed. Do that in GNOME's own app for extensions")
     try:
         if place := desktop.remove_shortcut(EXE):
             lines.append(f"Removed from {place}")
     except OSError:
-        lines.append("It couldn't be removed from the Start menu")
+        lines.append("It couldn't be removed from your other apps")
     if inbox.HOME.exists():
         lines.append(f"Your settings are still in {inbox.HOME}. Delete that folder to forget them too")
     if EXE.exists():

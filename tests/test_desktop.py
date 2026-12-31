@@ -32,7 +32,7 @@ class Same(unittest.TestCase):
     def test_nothing_else_is_used(self):
         used = {node.attr for tree in sources().values() for node in ast.walk(tree)
                 if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "desktop"}
-        self.assertEqual(used - OFFERED.keys() - {"CALL", "CAN", "EVERYTHING", "NAME", "OPTIONS", "PARTIAL", "PHOTOS", "READY", "SPOT", "ledges"}, set(), "add it to other.py")
+        self.assertEqual(used - OFFERED.keys() - {"CALL", "CAN", "EVERYTHING", "HINT", "NAME", "OPTIONS", "PARTIAL", "PHOTOS", "PROGRAM", "READY", "SPOT", "ledges"}, set(), "add it to other.py")
 
     def test_the_rest_never_asks_a_system_directly(self):
         for path, tree in sources().items():

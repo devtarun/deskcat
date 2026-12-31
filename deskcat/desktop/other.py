@@ -47,6 +47,8 @@ def screen_pixels(x, y, w, h):
 
 NAME = "the computer"  # as in "Start with ..."
 SPOT = "screen"  # where the cat lives, as in "on their ..."
+HINT = "Start it from a terminal to see why"  # when it was started, but didn't come out
+PROGRAM = Path.home() / "Programs" / "deskcat" / "deskcat"  # where `install` puts deskcat, in a folder of its own
 PHOTOS = True  # whether a photo can be drawn in a see-through window. If not, pictures are bitmaps, one for each colour
 
 

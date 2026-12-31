@@ -10,10 +10,10 @@ import ctypes
 import fcntl
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
-import tkinter as tk
 from ctypes import byref
 from functools import lru_cache
 from pathlib import Path
@@ -28,6 +28,15 @@ FROZEN = getattr(sys, "frozen", False)
 LOCK = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache") / "deskcat.lock"  # never where others can write
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 AUTOSTART = CONFIG / "autostart"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+PROGRAM = DATA / "deskcat" / "deskcat"  # not in ~/.local/bin, as the folder has to be ours alone
+APPS = DATA / "applications"
+PICTURE = Path(__file__).parent / "deskcat.png"  # tools/exe.py puts it there
+if FROZEN:  # its own libraries aren't meant for the programs it starts
+    if theirs := os.environ.pop("LD_LIBRARY_PATH_ORIG", None):
+        os.environ["LD_LIBRARY_PATH"] = theirs
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
 
 P, XID, INT, SHORT = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ushort
 
@@ -230,6 +239,7 @@ def font(size, bold=False, code=False):
 def clear(root, key):
     like = getattr(root, "deskcat_like", None)  # a window that is 32 bits deep, for others to be like
     if not like:
+        import tkinter as tk  # only the cat needs it, not those who tell it something
         like = root.deskcat_like = tk.Toplevel(root, visual="truecolor 32", colormap="new")
         like.withdraw()
         like.update_idletasks()
@@ -275,6 +285,7 @@ def typed(window):
     Desktops don't give the keyboard to a window without a frame, and keep all others behind those. But once
     the companion has it, it may pass it on.
     """
+    import tkinter as tk
     holder = _holders[window.winfo_id()] = tk.Toplevel(window, bg=window["bg"])
     holder.withdraw()
     holder.attributes("-type", "splash")  # which has no title bar, and isn't listed among the apps
@@ -441,6 +452,34 @@ def reveal(path):
         open_file(Path(path).parent)
 
 
+def launch(program):
+    subprocess.Popen([str(program)], cwd=Path(program).parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                     env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})  # a deskcat of its own, not a part of this one
+
+
+def _entry(command, more=""):
+    """A .desktop file, which is how programs are written down for all desktops."""
+    return f"[Desktop Entry]\nType=Application\nName=deskcat\nComment=A cat on your screen\nExec={' '.join(map(_quoted, command))}\nTerminal=false\n{more}"
+
+
+def add_shortcut(program):
+    icon = Path(program).with_name(PICTURE.name)
+    if PICTURE.exists():
+        shutil.copyfile(PICTURE, icon)
+    APPS.mkdir(parents=True, exist_ok=True)
+    (APPS / "deskcat.desktop").write_text(_entry([str(program)], f"Icon={icon}\nCategories=Utility;\n"), "utf-8")
+    return "your apps"
+
+
+def remove_shortcut(program):
+    Path(program).with_name(PICTURE.name).unlink(missing_ok=True)
+    file = APPS / "deskcat.desktop"
+    if not file.exists() or f"Exec={_quoted(str(program))}" not in file.read_text("utf-8").splitlines():
+        return None  # it leads to another copy of the user's
+    file.unlink()
+    return "your apps"
+
+
 def downloads_folder():
     try:
         said = re.search(r'^XDG_DOWNLOAD_DIR="(.+)"', (CONFIG / "user-dirs.dirs").read_text("utf-8"), re.M)
@@ -474,7 +513,6 @@ def set_autostart(on, name="deskcat"):
     file = AUTOSTART / f"{name}.desktop"
     if on:
         AUTOSTART.mkdir(parents=True, exist_ok=True)
-        file.write_text(f"[Desktop Entry]\nType=Application\nName=deskcat\nComment=A cat on your screen\n"
-                        f"Exec={' '.join(map(_quoted, _command()))}\nTerminal=false\n", "utf-8")
+        file.write_text(_entry(_command()), "utf-8")
     else:
         file.unlink(missing_ok=True)

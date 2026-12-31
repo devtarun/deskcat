@@ -16,6 +16,7 @@ python tools/preview.py out.png            # contact sheet of every pose
 python tools/preview.py out.png all        # every coat (or give one coat's name)
 python tools/film.py docs/deskcat.gif      # the film in the readme, or docs/social.png, with Pillow, which only this needs
 .venv/Scripts/python tools/exe.py          # dist/deskcat-stable.exe, with PyInstaller, which only this needs
+python tools/linux.py                      # dist/deskcat-linux, on any system, with Docker, which only this needs
 python tools/site.py                       # bring the landing page (docs) up to date after changing anything in deskcat
 ```
 
@@ -69,6 +70,8 @@ Options can't be picked in the first half second (`CALM`). Only a click may ever
 The prompt that has an agent do all this is `docs/install.txt`; `tools/site.py` copies it into the page.
 
 **Releasing.** Raise `__version__`, run `tools/exe.py` with the Python in `.venv` (not in git: `python -m venv .venv`, then `.venv/Scripts/python -m pip install pyinstaller==6.22.3`), and publish `dist/deskcat-stable.exe` and its `.sha256` under the tag of the version (`v1.3.0`). They keep those names, as the page, the readme and the prompt link to them in GitHub's latest release, and never name a version themselves.
+
+**The Linux program** is built in Ubuntu 22.04 (`tools/linux.Dockerfile`), as it only runs on systems whose C library is at least as new. That Ubuntu has no Python 3.14, so it is built from source there. Libraries that every desktop has are left out (`THEIRS` in `tools/exe.py`), as an older copy of those can disagree with the rest of the system. What isn't Python has to be named in `build_linux`: the extension and the picture for the list of apps. PyInstaller has the cat's own libraries found through `LD_LIBRARY_PATH`, which `linux.py` puts back before anything else is started. `install` puts it in `~/.local/share/deskcat`, a folder of its own, as `uninstall` removes that.
 
 **The .exe** is `run.pyw` in one file that unpacks itself, which takes over a second each time, so its Claude hook is run in the background. In it `sys.frozen` is set and there is no Python to call: whatever writes down a command for later (`set_autostart`, `claude_hook._command`) has to name the .exe instead. As it has windows, its output only shows if it goes to a pipe or a file, or after `join_console`, and PowerShell doesn't wait for it. A new module that is only imported by name at run time would be missing from it.
 

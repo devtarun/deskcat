@@ -29,7 +29,7 @@ ALLOW, DENY = "Allow once", "Deny"
 DENIED = "The user denied this. Don't try to do the same in another way without asking them."
 SETTLE = 4  # seconds in which the window a session is in ought to be known
 PATIENCE = 3600  # seconds a hook may wait for the user's answer
-EXE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / "deskcat" / "deskcat.exe"  # where `install` puts it
+EXE = desktop.PROGRAM
 
 
 class Agent(NamedTuple):
@@ -209,7 +209,7 @@ def _window(started):
 
 
 def ourselves():
-    """The words that start deskcat, for others to write down. The installed .exe comes first, as a download may be thrown away."""
+    """The words that start deskcat, for others to write down. The installed one comes first, as a download may be thrown away."""
     if getattr(sys, "frozen", False):
         return [(EXE if EXE.exists() else Path(sys.executable)).as_posix()]
     python = Path(sys.executable)
@@ -225,7 +225,7 @@ def _command(agent, waits=False):
 
 
 def _is_ours(entry):
-    return any(re.search(r'deskcat/claude_hook\.py|deskcat[^/]*\.exe" hook( codex)?( \| Out-(Null|String))?$', str(h.get("command"))) for h in entry.get("hooks", []))
+    return any(re.search(r'deskcat/claude_hook\.py|(deskcat[^/]*\.exe|/deskcat/deskcat|/deskcat-linux[^/]*)" hook( codex)?( \| Out-(Null|String))?$', str(h.get("command"))) for h in entry.get("hooks", []))
 
 
 def installed(path=None, agent=CLAUDE):

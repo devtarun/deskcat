@@ -352,6 +352,8 @@ class Mail(unittest.TestCase):
         ask, = json.loads(path.read_text("utf-8"))["hooks"]["PermissionRequest"]
         self.assertEqual((ask["matcher"], ask["hooks"][0]["timeout"], "async" in ask["hooks"][0]), ("AskUserQuestion|Bash|PowerShell", claude_hook.PATIENCE, False))  # its answer is waited for
         self.assertTrue(claude_hook.installed(path))
+        for program, ours in (("/home/me/.local/share/deskcat/deskcat", True), ("/tmp/deskcat-linux", True), ("/usr/bin/other", False), ("/opt/deskcat/deskcat.sh", False)):
+            self.assertEqual(claude_hook._is_ours({"hooks": [{"command": f'"{program}" hook codex'}]}), ours, program)
         codex = self.home / "hooks.json"
         with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(sys, "executable", "/my apps/deskcat.exe"), \
                 mock.patch.object(claude_hook, "EXE", self.home / "none"), mock.patch.object(claude_hook, "HOME", self.home):

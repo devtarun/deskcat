@@ -63,7 +63,7 @@ def do(trick):
 # --- on the command line -----------------------------------------------------------------
 
 def run(args):
-    if list(args[:1]) == ["hook"]:  # how Claude Code and Codex call deskcat.exe; with Python they run claude_hook.py itself
+    if list(args[:1]) == ["hook"]:  # how Claude Code and Codex call the program; with Python they run claude_hook.py itself
         from .claude_hook import main
         main(*args[1:2])
         return
@@ -77,8 +77,8 @@ def run(args):
     one.add_argument("--failed", action="store_true", help="show it as bad news")
     commands.add_parser("do", help=DO).add_argument("trick", choices=TRICKS)
     commands.add_parser("mcp", help="serve say and do to an AI agent, over MCP on standard input and output")
-    commands.add_parser("install", help="copy deskcat.exe to where it stays, and let the cat out; again to update it")
-    commands.add_parser("uninstall", help="remove deskcat.exe, and undo connect and autostart")
+    commands.add_parser("install", help="copy this program to where it stays, and let the cat out; again to update it")
+    commands.add_parser("uninstall", help="remove it from there, and undo connect and autostart")
     agents = "claude", "codex"
     commands.add_parser("connect", help="let an AI agent use the cat: adds an MCP server, a skill and hooks").add_argument("agent", choices=agents)
     commands.add_parser("disconnect", help="undo that, for one agent or all").add_argument("agent", nargs="?", choices=agents)

@@ -365,5 +365,45 @@ class Sight(unittest.TestCase):
             desktop.bring_up(7)
 
 
+
+@unittest.skipUnless(sys.platform == "linux", "only for Linux")
+class Program(unittest.TestCase):
+    """deskcat-linux, once it is installed."""
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.program = self.home / "with space" / "deskcat"
+        self.program.parent.mkdir()
+        self.picture = self.home / "deskcat.png"
+        self.picture.write_bytes(b"png")
+        for name, value in (("APPS", self.home / "applications"), ("PICTURE", self.picture)):
+            self.enterContext(mock.patch.object(linux, name, value))
+
+    def test_is_among_the_apps(self):
+        self.assertEqual(desktop.add_shortcut(self.program), "your apps")
+        text = (self.home / "applications/deskcat.desktop").read_text("utf-8")
+        self.assertIn(f'\nExec="{self.program}"\n', text)
+        icon = self.program.with_name("deskcat.png")
+        self.assertIn(f"\nIcon={icon}\n", text)
+        self.assertEqual(icon.read_bytes(), b"png")
+        self.assertEqual(desktop.remove_shortcut(self.program), "your apps")
+        self.assertEqual((list((self.home / "applications").iterdir()), icon.exists()), ([], False))
+        self.assertIsNone(desktop.remove_shortcut(self.program))
+
+    def test_an_entry_for_another_copy_stays(self):
+        desktop.add_shortcut(self.program)
+        self.assertIsNone(desktop.remove_shortcut("/elsewhere/deskcat"))
+        self.assertTrue((self.home / "applications/deskcat.desktop").exists())
+
+    def test_starting_it(self):
+        self.program.write_text('#!/bin/sh\necho "$PYINSTALLER_RESET_ENVIRONMENT $(pwd)" > out.tmp; mv out.tmp out\n')
+        self.program.chmod(0o755)
+        desktop.launch(self.program)
+        until = time.monotonic() + 5
+        while not (out := self.program.with_name("out")).exists() and time.monotonic() < until:
+            time.sleep(.02)
+        self.assertEqual(out.read_text().strip(), f"1 {self.program.parent}")
+
+
 if __name__ == "__main__":
     unittest.main()

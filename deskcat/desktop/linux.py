@@ -1,5 +1,5 @@
-"""Linux, through X11, which Wayland desktops run too. There the cat is told nothing about other programs' windows,
-and knows the cursor only while it is over the cat's own.
+"""The screen, windows and files on Linux. Through X11, which Wayland desktops run too, but there the cat is only told
+about the windows of programs that use X11 as well, and knows the cursor only while it is over one of those.
 
 GNOME on Wayland ignores the shape of a window except for clicks, so see-through windows are 32 bits deep, with
 the pixel of the key colour set to nothing at all. Tk can draw neither photos nor text in those: see PHOTOS and `plain`.
@@ -11,16 +11,21 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tkinter as tk
 from ctypes import byref
 from functools import lru_cache
 from pathlib import Path
 
+from . import proc
+
 NAME = "Linux"
 PHOTOS = False
+PARTIAL = (".crdownload", ".part")  # Firefox too, which is what most have here
 FROZEN = getattr(sys, "frozen", False)
-LOCK = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/deskcat-{os.getuid()}") / "deskcat.lock"
-AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart"
+LOCK = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache") / "deskcat.lock"  # never where others can write
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+AUTOSTART = CONFIG / "autostart"
 
 P, XID, INT, SHORT = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ushort
 
@@ -54,7 +59,7 @@ def _x():
               XQueryTree=(INT, P, XID, P, P, P, P), XGetGeometry=(INT, P, XID, P, P, P, P, P, P, P), XRaiseWindow=(INT, P, XID), XSetInputFocus=(INT, P, XID, INT, XID),
               XMapWindow=(INT, P, XID), XUnmapWindow=(INT, P, XID), XGetDefault=(ctypes.c_char_p, P, ctypes.c_char_p, ctypes.c_char_p),
               XGetWindowProperty=(INT, P, XID, XID, ctypes.c_long, ctypes.c_long, INT, XID, P, P, P, P, P),
-              XChangeProperty=(INT, P, XID, XID, XID, INT, INT, P, INT))
+              XSendEvent=(INT, P, XID, INT, ctypes.c_long, P))
     x.XInitThreads()
     x.XSetErrorHandler(_ignore)  # a window may be gone by the time we ask about it, which would end the program
     display = x.XOpenDisplay(None)
@@ -75,12 +80,12 @@ def _atom(name):
 
 
 def _property(window, name, most=1024):
-    """The numbers in a property of a window, or []."""
+    """The numbers in a property of a window, or [], or bytes if it is text."""
     x, d, _ = _x()
     kind, form, n, left, data = XID(), INT(), XID(), XID(), P()
     if x.XGetWindowProperty(d, window, _atom(name), 0, most, 0, 0, byref(kind), byref(form), byref(n), byref(left), byref(data)) or not data:
         return []
-    out = list(ctypes.cast(data, ctypes.POINTER(XID))[:n.value]) if form.value == 32 else []
+    out = list(ctypes.cast(data, ctypes.POINTER(XID))[:n.value]) if form.value == 32 else ctypes.string_at(data, n.value)
     x.XFree(data)
     return out
 
@@ -124,8 +129,8 @@ def become_dpi_aware():
 
 def claim_single_instance():
     """The returned file has to stay open. None means a cat is already out."""
-    LOCK.parent.mkdir(mode=0o700, exist_ok=True)
-    file = open(LOCK, "w")
+    LOCK.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    file = open(LOCK, "a")
     try:
         fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -167,7 +172,7 @@ def mouse_down():
 @lru_cache(maxsize=None)
 def _bus():
     """(gio, glib, the session's bus)"""
-    glib = _load("libglib-2.0.so.0", g_variant_print=(P, P, INT), g_free=(None, P), g_variant_unref=(None, P), g_clear_error=(None, P))
+    glib = _load("libglib-2.0.so.0", g_variant_print=(P, P, INT), g_variant_parse=(P, P, ctypes.c_char_p, P, P, P), g_free=(None, P), g_variant_unref=(None, P))
     gio = _load("libgio-2.0.so.0", g_bus_get_sync=(P, INT, P, P),
                 g_dbus_connection_call_sync=(P, P, *[ctypes.c_char_p] * 4, P, P, INT, INT, P, P))
     bus = gio.g_bus_get_sync(2, None, None)
@@ -176,11 +181,13 @@ def _bus():
     return gio, glib, bus
 
 
-def _call(name, path, method, wait=300):
-    """What a method without arguments answers, as GLib writes it down. Raises OSError if it doesn't."""
+def _call(name, path, method, arguments="()", wait=300, start=False):
+    """What a method answers. That and the arguments are as GLib writes them down. Raises OSError if there is no answer."""
     gio, glib, bus = _bus()
     interface, _, method = method.rpartition(".")
-    answer = gio.g_dbus_connection_call_sync(bus, name.encode(), path.encode(), interface.encode(), method.encode(), None, None, 1, wait, None, None)
+    given = glib.g_variant_parse(None, arguments.encode(), None, None, None)  # which the call takes care of
+    answer = gio.g_dbus_connection_call_sync(bus, name.encode(), path.encode(), interface.encode(), method.encode(), given, None,
+                                             0 if start else 1, wait, None, None)
     if not answer:
         raise OSError(f"{name} didn't answer")
     words = glib.g_variant_print(answer, 0)
@@ -191,17 +198,41 @@ def _call(name, path, method, wait=300):
         glib.g_variant_unref(answer)
 
 
-_missing = set()  # what turned out not to be on this desktop
+_quiet = 0, 0.0  # how often in a row GNOME didn't answer, and until when to leave it alone
 
 
 def idle_seconds():
-    if "idle" not in _missing:
+    global _quiet
+    if time.monotonic() >= _quiet[1]:
         try:
-            return int(re.search(r"\d+", _call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
+            idle = int(re.search(r"\d+(?=,\))", _call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
                                                "org.gnome.Mutter.IdleMonitor.GetIdletime"))[0]) / 1000
-        except (OSError, TypeError):
-            _missing.add("idle")
-    return 0
+            _quiet = 0, 0.0
+            return idle
+        except (OSError, TypeError):  # busy for a moment, or this isn't GNOME
+            _quiet = _quiet[0] + 1, time.monotonic() + min(300, 5 * 2 ** _quiet[0])
+    return _idle_x()
+
+
+class _Idle(ctypes.Structure):
+    _fields_ = [("window", XID), ("state", INT), ("kind", INT), ("until", XID), ("idle", XID), ("events", XID)]
+
+
+@lru_cache(maxsize=None)
+def _saver():
+    try:
+        return _load("libXss.so.1", XScreenSaverQueryInfo=(INT, P, XID, P))
+    except OSError:
+        return None
+
+
+def _idle_x():
+    """The same from X, which under Wayland only knows of what is done in the windows of X."""
+    if os.environ.get("WAYLAND_DISPLAY") or not _saver():
+        return 0
+    _, d, root = _x()
+    info = _Idle()
+    return info.idle / 1000 if _saver().XScreenSaverQueryInfo(d, root, byref(info)) else 0
 
 
 # --- deskcat's own windows ----------------------------------------------------------------
@@ -327,9 +358,50 @@ def set_visible(hwnd, visible):
     x.XFlush(d)
 
 
+# --- other programs' windows, as far as they are X's ----------------------------------------
+
 def focused():
-    """The window the user is typing in, or None, also if it isn't one of X."""
-    return next(iter(_property(_x()[2], "_NET_ACTIVE_WINDOW", 1)), 0) or None
+    """The window the user is typing in. If it isn't one of X, that is None, or a number that no window has."""
+    try:
+        return next(iter(_property(_x()[2], "_NET_ACTIVE_WINDOW", 1)), 0) or None
+    except OSError:
+        return None  # an agent's hook may run without a screen
+
+
+def windows_by_process():
+    try:
+        root = _x()[2]
+    except OSError:
+        return {}
+    out = {}
+    for window in reversed(_property(root, "_NET_CLIENT_LIST_STACKING")):
+        if pid := _property(window, "_NET_WM_PID", 1):
+            out.setdefault(pid[0], []).append(window)
+    return out
+
+
+def apps(pids):
+    return windows_by_process().keys() & pids | {pid for pid in pids if proc.draws(pid)}
+
+
+def title(hwnd):
+    return (_property(hwnd, "_NET_WM_NAME") or _property(hwnd, "WM_NAME") or b"").decode("utf-8", "replace")
+
+
+def has_title(hwnd):
+    return bool(title(hwnd))
+
+
+class _Message(ctypes.Structure):
+    _fields_ = [("type", INT), ("serial", XID), ("sent", INT), ("display", P), ("window", XID), ("kind", XID), ("form", INT), ("data", ctypes.c_long * 5),
+                ("rest", ctypes.c_long * 12)]  # as big as any event
+
+
+def bring_up(hwnd):
+    x, d, root = _x()
+    message = _Message(33, 0, 1, d, hwnd, _atom("_NET_ACTIVE_WINDOW"), 32, (2, 0, 0, 0, 0))  # ClientMessage, on behalf of the user
+    x.XSendEvent(d, root, 0, 0x180000, byref(message))  # to whoever looks after the windows
+    x.XFlush(d)
 
 
 def fullscreen_app():
@@ -341,6 +413,24 @@ def fullscreen_app():
 
 def open_file(path):
     subprocess.Popen(["xdg-open", str(path)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def reveal(path):
+    """In the user's own file manager, with the file picked."""
+    try:
+        _call("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+              f'(["{Path(path).as_uri()}"], "")', wait=3000, start=True)
+    except OSError:
+        open_file(Path(path).parent)
+
+
+def downloads_folder():
+    try:
+        said = re.search(r'^XDG_DOWNLOAD_DIR="(.+)"', (CONFIG / "user-dirs.dirs").read_text("utf-8"), re.M)
+    except OSError:
+        said = None
+    folder = Path(said[1].replace("$HOME", str(Path.home()))) if said else Path.home()
+    return folder if folder != Path.home() else folder / "Downloads"  # the home folder stands for having none
 
 
 # --- starting along with the system -------------------------------------------------------

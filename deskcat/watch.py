@@ -13,17 +13,22 @@ from . import desktop
 from .inbox import Message, spoken
 
 LONG = 30  # seconds; anything quicker you were probably still watching
-SHELLS = {"powershell", "pwsh", "cmd", "bash", "zsh", "fish", "nu"}
+SHELLS = {"powershell", "pwsh", "cmd", "bash", "sh", "dash", "ksh", "zsh", "fish", "nu"}
 TERMINALS = {"windowsterminal", "openconsole", "conhost", "explorer", "mintty", "code", "cursor", "windsurf",
-             "wezterm-gui", "alacritty", "tabby", "hyper", "conemuc64", "idea64", "pycharm64", "webstorm64"}
+             "wezterm-gui", "alacritty", "tabby", "hyper", "conemuc64", "idea64", "pycharm64", "webstorm64",
+             "ptyxis-agent", "gnome-terminal-server", "kgx", "konsole", "xfce4-terminal", "mate-terminal", "lxterminal", "qterminal", "terminator", "tilix",
+             "guake", "yakuake", "tilda", "terminology", "xterm", "urxvt", "st", "kitty", "foot", "ghostty", "codium", "zed-editor", "tmux: server", "zellij",
+             "idea", "pycharm", "webstorm", "goland", "clion", "phpstorm", "rider", "rustrover"}
 # Programs you sit in rather than wait for.
 SESSIONS = {"claude", "codex", "gemini", "vim", "nvim", "nano", "emacs", "less", "more", "man", "ssh", "wsl", "tmux",
-            "top", "htop", "btop", "lazygit", "psql", "mysql", "sqlite3", "ipython", "pythonw", "conhost", "ftp"}
+            "top", "htop", "btop", "lazygit", "psql", "mysql", "sqlite3", "ipython", "pythonw", "conhost", "ftp",
+            "su", "vi", "view", "micro", "hx", "mc", "ranger", "tail", "watch", "journalctl", "gdb", "tmux: client", "screen", "zellij"}
+ASKED = {"sudo", "doas"}  # these run another command, with the rights of an administrator
 DETACHED = {"codex"}  # these work in a process that isn't below the terminal they are used in
 REPLS = {"python", "python3", "py", "node", "irb", "ghci", "deno", "bun"}  # sessions unless given something to run
 SERVERS = re.compile(r"(^|[\s:/\\.])(dev|serve|server|start|watch|runserver|preview|storybook)($|[\s:])|--watch|http\.server",
                      re.I)
-CANCELLED = {0xC000013A, 130}  # Ctrl+C
+CANCELLED = {0xC000013A, 130, 129, 141}  # Ctrl+C, its terminal was closed, and nobody read on (as with "| head")
 
 
 # --- judging a command, given its words -------------------------------------------
@@ -35,15 +40,19 @@ def stem(path):
 def is_typed_into(args):
     """Whether a shell started like this is waiting for a person, rather than running a script."""
     for a in (a.lower() for a in args[1:]):
-        if a in ("/k", "-noexit"):
+        if a in ("/k", "-noexit", "--init-file", "--rcfile", "--init-command"):  # the last ones are how editors start theirs
             return True
-        if a in ("/c", "-c", "-command", "-file", "-f", "-encodedcommand", "-noninteractive") or not a.startswith(("-", "/")):
+        if a in ("/c", "-command", "-file", "-f", "-encodedcommand", "-noninteractive") or re.fullmatch("-[a-z]{0,4}c", a) or not a.startswith(desktop.OPTIONS):
             return False
     return True
 
 
 def worth_reporting(args):
     name, rest = stem(args[0]), args[1:]
+    if name in ASKED:
+        while rest and rest[0].startswith("-"):
+            rest = rest[2 if rest[0] in ("-u", "-g") else 1:]
+        return bool(rest) and worth_reporting(rest)
     if name in SHELLS | SESSIONS or name in REPLS and not rest:
         return False
     return not SERVERS.search(" ".join(rest))
@@ -56,7 +65,7 @@ def label(args):
         if a == "-m" and len(words) == 1:  # "python -m pytest" is just pytest
             words = []
             continue
-        if a.startswith(("-", "/")) or "=" in a or "@" in a or "://" in a or len(words) == 4:
+        if a.startswith(desktop.OPTIONS) or "=" in a or "@" in a or "://" in a or len(words) == 4:
             break
         words.append(PureWindowsPath(a).name)
     if len(words) > 1 and (tool := re.fullmatch(r"(npm|npx|yarn|pnpm)(-cli)?\.c?js", words[1])):
@@ -188,7 +197,7 @@ class Watcher:
                 else:
                     self.running[pid] = handle, None, shell, None
         if any(args for _, args, *_ in self.running.values()):
-            for pid in desktop.windows_by_process().keys() & self.running.keys():  # an app, not a command
+            for pid in desktop.apps(self.running.keys()):  # not commands
                 handle, _, shell, _ = self.running[pid]
                 self.running[pid] = handle, None, shell, None
         return list(ended.values())
@@ -197,6 +206,8 @@ class Watcher:
         code, seconds = desktop.outcome(handle)
         if seconds < self.long or code in CANCELLED:
             return None
+        if code is None:
+            return Message(label(args), f"ended after {spoken(seconds)}", window=window)
         if code:
             return Message(label(args), f"failed after {spoken(seconds)}", False, window=window)
         return Message(label(args), f"done in {spoken(seconds)}", window=window)

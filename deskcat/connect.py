@@ -23,14 +23,14 @@ MARK = "<!-- Written by deskcat, which replaces it when connecting and removes i
 OURS = re.compile(r'''deskcat[^\\/"]*\.exe|deskcat[^\\/"]*[\\/]+run\.pyw''', re.I)
 SKILL = """---
 name: deskcat
-description: Speak to the user through deskcat, the pixel-art cat on their Windows taskbar. Use it when something they are waiting for ends or fails while they may be looking elsewhere, when you need a decision from them, and when they mention the cat.
+description: Speak to the user through deskcat, the pixel-art cat on their {spot}. Use it when something they are waiting for ends or fails while they may be looking elsewhere, when you need a decision from them, and when they mention the cat.
 ---
 
 {mark}
 
 The cat shows a short message in a speech bubble that stays until the user dismisses it, so it reaches them in any window.
 
-Use the `say` and `do` tools of the `deskcat` MCP server. Without them, run (in PowerShell, with `&` in front):
+Use the `say` and `do` tools of the `deskcat` MCP server. Without them, run{how}:
 
     {command} say "Tests" "3 of 210 failed" --failed
     {command} do ball
@@ -121,7 +121,8 @@ def _skill(tool, on):
         return None
     if on:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(SKILL.format(mark=MARK, command=" ".join(f'"{word}"' for word in ourselves())), "utf-8", newline="\n")
+        path.write_text(SKILL.format(mark=MARK, spot=desktop.SPOT, how=" (in PowerShell, with `&` in front)" * bool(desktop.CALL),
+                                     command=" ".join(f'"{word}"' for word in ourselves())), "utf-8", newline="\n")
         return f"Skill: {path}"
     if not path.exists():
         return None
@@ -188,7 +189,7 @@ def disconnect(agent=None):
 
 def autostart(switch):
     desktop.set_autostart(switch == "on")
-    return "The cat will come out when you sign in to Windows" if switch == "on" else "The cat won't come out by itself"
+    return "The cat will come out when you sign in" if switch == "on" else "The cat won't come out by itself"
 
 
 def install(wait=15):

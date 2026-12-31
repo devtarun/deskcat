@@ -46,6 +46,7 @@ def screen_pixels(x, y, w, h):
 # --- deskcat's own windows ----------------------------------------------------------------
 
 NAME = "the computer"  # as in "Start with ..."
+SPOT = "screen"  # where the cat lives, as in "on their ..."
 PHOTOS = True  # whether a photo can be drawn in a see-through window. If not, pictures are bitmaps, one for each colour
 
 
@@ -170,6 +171,11 @@ def windows_by_process():
     return {}
 
 
+def apps(pids):
+    """Those of these processes that have windows."""
+    return set()
+
+
 # --- the taskbar's icons ----------------------------------------------------------------
 
 def taskbar():
@@ -188,6 +194,9 @@ class Taskbar:
 
 
 # --- files ------------------------------------------------------------------------------
+
+PARTIAL = (".crdownload",)  # what browsers add to the name of a file while it is being downloaded
+
 
 def accept_files(widget, receive):
     """Call receive([paths]) when files are dropped on a Tk widget. It may only queue things."""
@@ -227,6 +236,10 @@ def downloads_folder():
 
 # --- processes, and how the computer is doing -------------------------------------------
 
+OPTIONS = ("-",)  # what options on a command line start with
+CALL = ""  # what the shell that agents use needs in front of a program in quotes
+
+
 def launch(program):
     """Start a program that lives on when we, and whoever started us, have gone. Raises OSError if it can't be started."""
     raise OSError
@@ -265,7 +278,7 @@ def wait_for(running, seconds):
 
 
 def outcome(process):
-    """(exit code, seconds it ran for) of a process that has ended."""
+    """(exit code, or None if there is no telling; seconds it ran for) of a process that has ended."""
     return 0, 0
 
 

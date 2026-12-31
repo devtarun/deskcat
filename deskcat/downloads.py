@@ -1,18 +1,18 @@
 """Notices when a download finishes, by watching the Downloads folder.
 
 Chrome, and browsers made from it such as Edge and Brave, write to a .crdownload file and rename
-it at the end. A renamed file keeps its number, so what it became can be found under any name.
+it at the end. So does Firefox with .part, which is only looked for on Linux so far. A renamed file keeps its
+number, so what it became can be found under any name.
 """
 
 import os
 import time
 from pathlib import Path
 
-from .desktop import downloads_folder
+from .desktop import PARTIAL, downloads_folder
 from .inbox import Message, spoken
 
 LONG = 10  # seconds; anything quicker needs no announcement
-PARTIAL = ".crdownload"
 
 
 def short(name, most=40):
@@ -60,7 +60,7 @@ class Downloads:
         return out
 
     def _renamed(self, number, path, names):
-        likely = path.name.removesuffix(PARTIAL)
+        likely = path.stem
         for name in (likely, *names):
             try:
                 if not name.endswith(PARTIAL) and os.stat(self.where / name).st_ino == number:

@@ -164,7 +164,12 @@ class Panel:
         c = self.canvas
         c.delete("back")
         c.configure(width=w, height=h + TAIL * b)
-        block = lambda l, t, r, b, fill: c.create_rectangle(l, t, r, b, fill=fill, width=0, tags="back")
+        seen = []
+
+        def block(l, t, r, b, fill):
+            c.create_rectangle(l, t, r, b, fill=fill, width=0, tags="back")
+            seen.append((round(l), round(t), round(r - l), round(b - t)))
+
         block(b, 0, w - b, h, EDGE)
         block(0, b, w, h - b, EDGE)
         block(b, b, w - b, h - b, BG)
@@ -173,6 +178,7 @@ class Panel:
                 half, y = (TAIL + 1 - i) * b, h + (i - 1) * b
                 block(tail - half, y, tail + half, y + b, EDGE)
                 block(tail - half + b, y, tail + half - b, y + b, BG)
+        desktop.solid(self.window, seen)
 
     def contains(self, x, y):
         l, t, w, h = self.box

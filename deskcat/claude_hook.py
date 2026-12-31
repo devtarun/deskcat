@@ -45,7 +45,7 @@ class Agent(NamedTuple):
 CLAUDE = Agent("Claude", Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"), "settings.json",
                {"UserPromptSubmit": None, "Stop": None, "Notification": "permission_prompt", "PostToolUse": f"{SAY}|{ASK}", "PermissionRequest": "|".join((ASK, *COMMANDS))})
 CODEX = Agent("Codex", Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex"), "hooks.json",
-              {"UserPromptSubmit": None, "Stop": None, "PermissionRequest": None, "PostToolUse": SAY}, "codex", "& ", "allow_codex")  # on Windows it runs hooks in PowerShell
+              {"UserPromptSubmit": None, "Stop": None, "PermissionRequest": None, "PostToolUse": SAY}, "codex", desktop.CALL, "allow_codex")
 
 
 def handle(event, home=HOME, now=None, agent=CLAUDE):

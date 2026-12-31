@@ -19,24 +19,26 @@ EVERYTHING = frozenset({
     "autostart",  # start along with the system
 })
 
-from .other import PHOTOS, appear, clear, plain, solid, typed, vanish  # which Windows needs nothing special for
+from .other import PARTIAL, PHOTOS, appear, clear, plain, solid, typed, vanish  # which Windows needs nothing special for
 
 if sys.platform == "win32":
     from .files import accept_files, add_shortcut, copy_files, drag_out, mouse_down, open_file, remove_shortcut, reveal
-    from .programs import (battery, close_process, console_title, has_ended, has_title, join_console, launch, open_process, outcome, processes, processor_times,
+    from .programs import (CALL, OPTIONS, apps, battery, close_process, console_title, has_ended, has_title, join_console, launch, open_process, outcome, processes, processor_times,
                            time_used, title, wait_for, windows_by_process, words)
     from .uia import Taskbar
-    from .win32 import (NAME, already_running, autostart_enabled, become_dpi_aware, bring_up, claim_single_instance, covered, cursor, downloads_folder,
+    from .win32 import (NAME, SPOT, already_running, autostart_enabled, become_dpi_aware, bring_up, claim_single_instance, covered, cursor, downloads_folder,
                         focus, focused, frame, font, fullscreen_app, handle, idle_seconds, make_overlay, minimize, minimize_button,
                         open_windows, perch, raise_above_taskbar, return_focus, screen_pixels, see_through, set_autostart,
                         set_visible, taskbar, tie, unseen)
     READY, CAN = True, EVERYTHING
 elif sys.platform == "linux":
     from .other import *  # noqa: F403
-    from .linux import (NAME, PHOTOS, already_running, appear, autostart_enabled, become_dpi_aware, claim_single_instance, clear, covered,  # noqa: F811
-                        cursor, focused, font, fullscreen_app, idle_seconds, mouse_down, open_file, perch, plain, raise_above_taskbar,
-                        see_through, set_autostart, set_visible, solid, typed, unseen, vanish)
-    READY, CAN = True, frozenset({"autostart"})
+    from .linux import (NAME, PARTIAL, PHOTOS, already_running, appear, apps, autostart_enabled, become_dpi_aware, bring_up,  # noqa: F811
+                        claim_single_instance, clear, covered, cursor, downloads_folder, focused, font, fullscreen_app, has_title, idle_seconds,
+                        mouse_down, open_file, perch, plain, raise_above_taskbar, reveal, see_through, set_autostart, set_visible, solid,
+                        title, typed, unseen, vanish, windows_by_process)
+    from .proc import (battery, close_process, has_ended, open_process, outcome, processes, processor_times, time_used, wait_for, words)  # noqa: F811
+    READY, CAN = True, frozenset({"commands", "mood", "autostart"})
 else:
     from .other import *  # noqa: F403
     READY, CAN = False, frozenset()  # READY once a cat can live here at all

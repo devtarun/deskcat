@@ -40,7 +40,7 @@ SERVERS = {
     "ollama": Server("Ollama", "127.0.0.1:11434", "ollama", LOCAL / "Programs/Ollama", ("serve",)),
     "lmstudio": Server("LM Studio", "127.0.0.1:1234", "lms", HOME / ".lmstudio/bin", ("server", "start"), ("server", "stop")),
 }
-INSTRUCTIONS = """You are a small, friendly cat who lives on the user's Windows taskbar. It is {now}.
+INSTRUCTIONS = """You are a small, friendly cat who lives on the user's {spot}. It is {now}.
 Answer in at most 3 short sentences of plain text, without markdown. Be accurate; say so if you don't know.
 You can do two things: set a reminder, and start a focus session (quiet time to concentrate). If the user wants
 one of those, in whatever words, reply with nothing but one line, exactly like
@@ -191,7 +191,7 @@ class Question:
     def ask(self):
         tool, model = split(self.helper)
         now = datetime.now()
-        orders = INSTRUCTIONS.format(now=f"{now:%A} {now.day} {now:%B %Y}, {now:%I:%M %p}")
+        orders = INSTRUCTIONS.format(spot=desktop.SPOT, now=f"{now:%A} {now.day} {now:%B %Y}, {now:%I:%M %p}")
         try:
             answer = tidy(self._ask_claude(orders) if tool == "claude" else self._ask_server(tool, model, orders))
             if not answer:

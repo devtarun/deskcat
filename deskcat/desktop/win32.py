@@ -9,6 +9,7 @@ from ctypes import wintypes as wt
 from pathlib import Path
 
 NAME = "Windows"
+SPOT = "Windows taskbar"
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")

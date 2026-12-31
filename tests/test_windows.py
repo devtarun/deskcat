@@ -183,7 +183,7 @@ class Waiting(unittest.TestCase):
     def test_apps_are_not_commands(self):
         w = self.watcher(0, 0)
         (pid,) = w.running
-        with mock.patch.object(watch, "commands", return_value=[]), mock.patch.object(desktop, "windows_by_process", return_value={pid: [1]}), \
+        with mock.patch.object(watch, "commands", return_value=[]), mock.patch.object(desktop, "apps", return_value={pid}), \
                 mock.patch.object(desktop, "has_ended", return_value=False):  # still running
             w.poll()
         self.assertIsNone(w.running[pid][1])

@@ -45,8 +45,48 @@ def screen_pixels(x, y, w, h):
 
 # --- deskcat's own windows ----------------------------------------------------------------
 
+NAME = "the computer"  # as in "Start with ..."
+SPOT = "screen"  # where the cat lives, as in "on their ..."
+PHOTOS = True  # whether a photo can be drawn in a see-through window. If not, pictures are bitmaps, one for each colour
+
+
+def font(size, bold=False, code=False):
+    """What to give Tk as a font. The size is in points, or in pixels if negative."""
+    return "TkFixedFont" if code else "TkDefaultFont", size, "bold" if bold else "normal"
+
+
+def clear(root, key):
+    """Options to create a Toplevel with, if it is to be see-through."""
+    return {}
+
+
+def plain(window):
+    """Options to create a Frame with that has text in it, inside a see-through window."""
+    return {}
+
+
 def see_through(window, key):
     """Show nothing where a Tk window has the colour key, and let clicks there through."""
+
+
+def solid(window, rectangles, x=0, y=0):
+    """Where a see-through window takes clicks, as (left, top, width, height), for systems that don't go by what is drawn. All moved by x, y."""
+
+
+def unseen(window, key):
+    """Have a window take clicks without anyone seeing it."""
+
+
+def typed(window):
+    """Let the user type in a window, on systems that keep the keyboard from windows without a frame."""
+
+
+def appear(window):
+    """After a window has been moved to where it is wanted."""
+
+
+def vanish(window):
+    """After it has been moved away again."""
 
 
 def handle(window):
@@ -131,6 +171,11 @@ def windows_by_process():
     return {}
 
 
+def apps(pids):
+    """Those of these processes that have windows."""
+    return set()
+
+
 # --- the taskbar's icons ----------------------------------------------------------------
 
 def taskbar():
@@ -149,6 +194,9 @@ class Taskbar:
 
 
 # --- files ------------------------------------------------------------------------------
+
+PARTIAL = (".crdownload",)  # what browsers add to the name of a file while it is being downloaded
+
 
 def accept_files(widget, receive):
     """Call receive([paths]) when files are dropped on a Tk widget. It may only queue things."""
@@ -188,6 +236,10 @@ def downloads_folder():
 
 # --- processes, and how the computer is doing -------------------------------------------
 
+OPTIONS = ("-",)  # what options on a command line start with
+CALL = ""  # what the shell that agents use needs in front of a program in quotes
+
+
 def launch(program):
     """Start a program that lives on when we, and whoever started us, have gone. Raises OSError if it can't be started."""
     raise OSError
@@ -226,7 +278,7 @@ def wait_for(running, seconds):
 
 
 def outcome(process):
-    """(exit code, seconds it ran for) of a process that has ended."""
+    """(exit code, or None if there is no telling; seconds it ran for) of a process that has ended."""
     return 0, 0
 
 

@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from . import trees
+from . import desktop, trees
 from .bubble import BAD, BG, EDGE
 from .props import PALETTES, tree as drawing
 from .sprites import GROUND, H, Frame, encode_png, frame_png
@@ -40,7 +40,7 @@ class Workshop:
         self.cat = tk.PhotoImage(master=w, data=frame_png(Frame("sit"), coat, s, False), format="png")
         self.sitter = c.create_image(0, 0, image=self.cat, anchor="n")
         self.picture = c.create_image(0, 0, anchor="n")
-        self.hint = tk.Label(w, bg=BG, fg=EDGE, font=("Segoe UI", 10), anchor="w")
+        self.hint = tk.Label(w, bg=BG, fg=EDGE, font=desktop.font(10), anchor="w")
         self.hint.pack(fill="x", padx=12, pady=(8, 0))
         row = tk.Frame(w, bg=BG)
         row.pack(fill="x", padx=10, pady=10)

@@ -12,6 +12,8 @@ ntdll = ctypes.WinDLL("ntdll")
 user32 = ctypes.WinDLL("user32")
 shell32 = ctypes.WinDLL("shell32")
 U64 = ctypes.c_ulonglong
+OPTIONS = ("-", "/")
+CALL = "& "  # for PowerShell
 
 
 class _Entry(ctypes.Structure):
@@ -123,6 +125,10 @@ def windows_by_process():
 
     user32.EnumWindows(_EnumProc(visit), 0)
     return out
+
+
+def apps(pids):
+    return windows_by_process().keys() & pids
 
 
 def close_process(handle):

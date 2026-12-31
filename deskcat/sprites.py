@@ -704,8 +704,12 @@ def encode_png(w, h, cells, scale):
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 1)) + chunk(b"IEND", b""))
 
 
+def frame_cells(frame, coat, flip=False):
+    return W, H, {c: colour(coat, k) for c, k in render(frame, flip).items()}
+
+
 def frame_png(frame, coat, scale, flip=False):
-    return encode_png(W, H, {c: colour(coat, k) for c, k in render(frame, flip).items()}, scale)
+    return encode_png(*frame_cells(frame, coat, flip), scale)
 
 
 def icon_png(kind, scale):

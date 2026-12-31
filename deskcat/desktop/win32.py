@@ -8,6 +8,8 @@ import winreg
 from ctypes import wintypes as wt
 from pathlib import Path
 
+NAME = "Windows"
+SPOT = "Windows taskbar"
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")
@@ -224,6 +226,17 @@ def idle_seconds():
 def see_through(window, key):
     """Show nothing where a Tk window has the colour key, and let clicks there through."""
     window.attributes("-transparentcolor", key)
+
+
+def unseen(window, key):
+    """All but invisible, as clicks go through where a window is see-through."""
+    window.configure(bg="black")
+    window.attributes("-alpha", .01)
+
+
+def font(size, bold=False, code=False):
+    """What to give Tk as a font. The size is in points, or in pixels if negative."""
+    return "Consolas" if code else "Segoe UI Semibold" if bold else "Segoe UI", size
 
 
 def handle(window):

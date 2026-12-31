@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-HOME = Path(os.environ.get("APPDATA", Path.home())) / "deskcat"
+HOME = Path(os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "deskcat"
 STALE = 12 * 3600
 
 

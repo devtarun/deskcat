@@ -98,6 +98,9 @@ class Settings(unittest.TestCase):
 
 
 class Commands(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.object(desktop, "OPTIONS", ("-", "/")))  # as on Windows, whose commands most of these are
+
     def find(self, tree, words):
         return watch.commands({p: (parent, exe) for p, (parent, exe) in tree.items()}, words.get)
 
@@ -168,6 +171,23 @@ class Commands(unittest.TestCase):
                            (["git", "clone", "https://me:hunter2@x.com/y"], "git clone")):
             self.assertEqual(watch.label(args), want)
 
+    def test_commands_as_typed_on_linux(self):
+        with mock.patch.object(desktop, "OPTIONS", ("-",)):
+            for line, want in (("sudo apt upgrade", 1), ("sudo -u bob make", 1), ("sudo -i", 0), ("sudo vim /etc/hosts", 0), ("sudo", 0), ("/usr/bin/npm run dev", 0),
+                               ("npm run build", 1), ("build.sh --fast", 1), ("tmux", 0), ("/usr/bin/codex", 0), ("tail -f x", 0)):
+                self.assertEqual(watch.worth_reporting(line.split()), bool(want), line)
+            for line, want in (("python3 /home/me/train.py --key x", "python3 train.py"), ("./build.sh all", "build.sh all"), ("sudo apt upgrade -y", "sudo apt upgrade")):
+                self.assertEqual(watch.label(line.split()), want)
+            for line, want in (("-bash", 1), ("bash --posix", 1), ("bash --init-file /usr/share/code/x.sh", 1), ("zsh -il", 1),
+                               ("bash /home/me/x.sh", 0), ("bash -lc x", 0), ("sh -c x", 0), ("bash -ec x", 0)):
+                self.assertEqual(watch.is_typed_into(line.split()), bool(want), line)
+
+    def test_an_ending_nobody_was_told_about(self):
+        for code, want in ((None, ["make", "ended after 50s", True]), (141, None), (0, ["make", "done in 50s", True])):
+            with mock.patch.object(desktop, "outcome", return_value=(code, 50)):
+                message = watch.Watcher()._report(None, ["make"], None)
+            self.assertEqual(message and [message.title, message.detail, message.ok], want)
+
     def test_just_sleeps_when_there_is_nothing_to_wait_for(self):
         with mock.patch.object(watch.time, "sleep") as sleep:
             watch.Watcher().wait(.5)
@@ -191,6 +211,15 @@ class Download(unittest.TestCase):
         got = d.poll()
         self.assertEqual({(m.title, Path(m.file).name) for m in got}, {("film.mp4",) * 2, ("report.pdf",) * 2})
         self.assertEqual(d.poll(), [])
+
+    def test_every_kind_of_unfinished_file(self):
+        with mock.patch.object(downloads, "PARTIAL", (".crdownload", ".part")):
+            d = downloads.Downloads(self.home, long=0)
+            (self.home / "film.mp4").write_text("")  # Firefox keeps the place like this
+            (self.home / "film.aBc1.mp4.part").write_text("x")
+            self.assertEqual(d.poll(), [])
+            (self.home / "film.aBc1.mp4.part").replace(self.home / "film.mp4")
+            self.assertEqual([m.title for m in d.poll()], ["film.mp4"])
 
     def test_keeps_quiet_about_quick_ones(self):
         d, path = downloads.Downloads(self.home), self.home / "a.txt.crdownload"
@@ -326,10 +355,11 @@ class Mail(unittest.TestCase):
         codex = self.home / "hooks.json"
         with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(sys, "executable", "/my apps/deskcat.exe"), \
                 mock.patch.object(claude_hook, "EXE", self.home / "none"), mock.patch.object(claude_hook, "HOME", self.home):
-            claude_hook.set_installed(True, codex, claude_hook.CODEX)
+            powershell = claude_hook.CODEX._replace(call="& ")  # as on Windows
+            claude_hook.set_installed(True, codex, powershell)
             plain, = json.loads(codex.read_text("utf-8"))["hooks"]["PermissionRequest"][0]["hooks"]
             (self.home / "config.json").write_text('{"allow_codex": true}')
-            claude_hook.set_installed(True, codex, claude_hook.CODEX)
+            claude_hook.set_installed(True, codex, powershell)
             (waits,), = (e["hooks"] for e in json.loads(codex.read_text("utf-8"))["hooks"]["PermissionRequest"])
         self.assertEqual((plain["command"][-10:], plain["timeout"], plain["async"]), ("| Out-Null", 10, True))  # Codex would be kept waiting for nothing
         self.assertEqual((waits["command"][-12:], waits["timeout"], "async" in waits), ("| Out-String", claude_hook.PATIENCE, False))
@@ -350,7 +380,7 @@ class Mail(unittest.TestCase):
         self.assertEqual(hooks["PostToolUse"][0]["matcher"], claude_hook.SAY)
         self.assertTrue(hooks["Stop"][0]["hooks"][0]["command"].endswith('claude_hook.py" codex'))
         line = hooks["Stop"][0]["hooks"][0]["command"]
-        run = subprocess.run(["powershell", "-NoProfile", "-Command", line] if os.name == "nt" else line[2:], shell=os.name != "nt", input=json.dumps(
+        run = subprocess.run(["powershell", "-NoProfile", "-Command", line] if os.name == "nt" else line, shell=os.name != "nt", input=json.dumps(
             {"hook_event_name": "PermissionRequest", "session_id": "x", "cwd": "/work/app"}), capture_output=True, text=True, env={**os.environ, "APPDATA": str(self.home)})
         self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
         (message,) = inbox.collect(self.home / "deskcat")

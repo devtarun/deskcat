@@ -86,7 +86,7 @@ def run(args):
     given = vars(parser.parse_args(args))
     command = given.pop("command")
     if not desktop.READY:
-        sys.exit("deskcat only runs on Windows so far.")
+        sys.exit("deskcat only runs on Windows and Linux so far.")
     if command == "mcp":
         serve(sys.stdin, sys.stdout)
         return

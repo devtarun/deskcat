@@ -177,8 +177,7 @@ class Page(unittest.TestCase):
     """docs/index.html is written by hand, so somebody has to notice what it doesn't say."""
 
     # Deliberately not on the page: things any cat does, and settings that need no explaining.
-    LEFT_OUT = {"sit", "wander", "groom", "loaf", "fish", "stretch", "yawn", "zoomies", "chase_tail", "hop_down",
-                "answer"}  # not in a release yet
+    LEFT_OUT = {"sit", "wander", "groom", "loaf", "fish", "stretch", "yawn", "zoomies", "chase_tail", "hop_down"}
 
     def test_is_up_to_date(self):
         self.assertEqual(generator.stale(), [], "run: python tools/site.py")

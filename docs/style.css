@@ -102,6 +102,9 @@ section { padding-block: clamp(56px, 8vw, 104px) }
 .stage { position: relative }
 .errands h3, .errands p { max-width: 50ch; padding-right: 32px }
 .errands p { margin-top: 6px }
+/* The last one, when it is alone in its row */
+.errands > :last-child:nth-child(odd) { grid-column: 1 / -1 }
+.errands > :last-child:nth-child(odd) :is(h3, p) { margin-inline: auto; padding: 0; text-align: center }
 .window { position: absolute; left: 12%; right: 12%; bottom: 40px; height: 200px; background: #171c2a; border: 1px solid #0006 }
 .window .bar { padding: 6px 12px; background: #2a3146; color: #fff; font: 13px/1.4 "Segoe UI", Figtree, sans-serif }
 .stage .note { position: absolute; left: calc(32.5px * var(--s)); top: calc(32px * var(--s)); width: calc(9px * var(--s)) }
@@ -201,6 +204,7 @@ footer b { flex: 1 }
   .food, .water { width: 40px } .house, .tree { width: 104px }
   .errands { grid-template-columns: minmax(0, 1fr) }
   .errands p, .errands h3 { padding-right: 0 }
+  .errands > :last-child:nth-child(odd) :is(h3, p) { margin-inline: 0; text-align: start }
   .stage { height: auto; padding-top: 28px }
   .window { height: auto; top: 0; bottom: 32px; left: 4%; right: 4% }
   .window + .bubble { margin-top: 24px }

@@ -7,10 +7,8 @@ the real button keeps working, and hiding the two windows puts everything back.
 
 import tkinter as tk
 
-from . import desktop
+from . import desktop, windows
 from .sprites import encode_png
-
-AWAY = "+-9000+-9000"
 
 
 def split(rows):
@@ -34,11 +32,7 @@ class Toy:
     def __init__(self, root, key):
         self.windows, self.labels = [], []
         for _ in range(2):  # patch, copy
-            top = tk.Toplevel(root, bg=key)
-            top.overrideredirect(True)
-            top.geometry(AWAY)
-            top.attributes("-topmost", True)
-            desktop.see_through(top, key)
+            top = windows.make(root, key, key)
             label = tk.Label(top, bg=key, bd=0, highlightthickness=0)
             label.pack()
             self.windows.append(top)
@@ -85,4 +79,4 @@ class Toy:
         if self.shown:
             self.shown = False
             for window in self.windows:
-                window.geometry(AWAY)
+                window.geometry(windows.AWAY)

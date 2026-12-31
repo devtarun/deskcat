@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
             "idle_seconds": lambda: desk.idle, "fullscreen_app": lambda: desk.full, "covered": lambda _: desk.covered,
             "open_windows": lambda _: [(h, b, True) for h, b in desk.windows.items()], "frame": desk.windows.get,
             "minimize_button": lambda h, _: desk.windows[h][2] - 115, "minimize": None, "bring_up": None,
-            "raise_above_taskbar": None, "set_visible": None, "autostart_enabled": lambda: False, "set_autostart": None}.items()}
+            "raise_above_taskbar": None, "set_visible": None, "typed": None, "appear": None, "vanish": None, "autostart_enabled": lambda: False, "set_autostart": None}.items()}
         self.patch(workshop.Workshop, "_appear", lambda _: None)  # it would take the focus
         self.a = a = app.App()
         self.addCleanup(self.close)
@@ -243,7 +243,7 @@ class Drawing(Base):
     def test_everything_is_put_where_the_brain_says(self):
         a, s = self.a, self.a.scale
         self.tick(.5, poll=True)
-        self.assertEqual(self.place(a.root), (round(a.cat.x - app.W * s / 2), round(a.cat.y - app.GROUND * s)))
+        self.assertEqual(self.place(a.body), (round(a.cat.x - app.W * s / 2), round(a.cat.y - app.GROUND * s)))
         for name in ("house", "tree", "food", "water", "ball"):
             x, y = self.place(a.props[name].window)
             self.assertTrue(LEFT - 100 <= x <= RIGHT and 0 < y < FLOOR, (name, x, y))
@@ -253,7 +253,7 @@ class Drawing(Base):
 
     def test_effects_come_and_go(self):
         a = self.a
-        shown = lambda: [i for i in a.icons if a.canvas.itemcget(i, "state") == "normal"]
+        shown = lambda: [i for i in a.icons if i.shown]
         a.cat._emit("heart")
         self.tick()
         self.assertEqual(len(shown()), len(a.cat.particles))
@@ -359,7 +359,7 @@ class Mouse(Base):
         self.assertEqual(self.place(a.window)[0], -9000)
 
     def test_throwing_the_ball(self):
-        a, label = self.a, self.a.props["ball"].label
+        a, label = self.a, self.a.props["ball"].canvas
         self.tick()
         x = a.ball.x
         self.mouse("<Button-1>", (x, 900), label)
@@ -375,10 +375,10 @@ class Mouse(Base):
         self.tick()
         for name in ("house", "tree"):
             x = a._spot(name)
-            self.drag((x, 950), (x - 300, 950), widget=a.props[name].label)
+            self.drag((x, 950), (x - 300, 950), widget=a.props[name].canvas)
             self.assertAlmostEqual(a._spot(name), x - 300, delta=1)
             self.assertAlmostEqual(self.saved()["spots"][name], a.settings["spots"][name])
-            self.drag((x, 950), (x + 9000, 950), widget=a.props[name].label)
+            self.drag((x, 950), (x + 9000, 950), widget=a.props[name].canvas)
             self.assertEqual(a.settings["spots"][name], 1)
         self.assertFalse(a.shelf.open)
 
@@ -386,7 +386,7 @@ class Mouse(Base):
         a = self.a
         self.tick()
         for want in (True, False):
-            self.drag((a._spot("house"), 950), widget=a.props["house"].label)
+            self.drag((a._spot("house"), 950), widget=a.props["house"].canvas)
             self.assertEqual(a.shelf.open, want)
 
     def test_clicking_elsewhere_closes_the_stash(self):
@@ -404,7 +404,7 @@ class Mouse(Base):
         for name, doing in (("food", "eat"), ("water", "drink")):
             a.bowls[name].level = 0
             a.cat._do("sit")
-            self.drag((LEFT, 950), (LEFT + 50, 950), widget=a.props[name].label)  # they can't be dragged
+            self.drag((LEFT, 950), (LEFT + 50, 950), widget=a.props[name].canvas)  # they can't be dragged
             self.assertEqual((a.bowls[name].level, a.cat.doing), (3, doing))
         self.assertAlmostEqual(self.saved()["glass"][1], time.time(), delta=5)
 
@@ -896,7 +896,7 @@ class Menu(Base):
         self.assertFalse(self.a._answer_rows()[-1].enabled)
 
     def test_starting_with_windows_and_claude(self):
-        self.choose("Play", "Start with Windows")
+        self.choose("Play", f"Start with {desktop.NAME}")
         self.desktop["set_autostart"].assert_called_once_with(True)
         with mock.patch.object(app.claude_hook, "set_installed", side_effect=(None, ValueError)) as connect:
             self.choose("Tells you", "Claude Code is done")
@@ -983,7 +983,7 @@ class Little(Base):
         self.choose("Settings")
         rows = self.rows()
         for label in ("Take an icon", "Open the stash", "Climb on windows", "Minimise windows", "Play with taskbar icons", "The PC is struggling",
-                      "A long command ends", "Start with Windows"):
+                      "A long command ends", f"Start with {desktop.NAME}"):
             self.assertNotIn(label, rows)
         for label in ("Climb", "Play ball", "Keep a house, toys and bowls", "Claude Code is done", "A download is done"):
             self.assertIn(label, rows)
@@ -991,7 +991,7 @@ class Little(Base):
     def test_the_cat_lives_all_the_same(self):
         self.tick(3, poll=True)
         self.desktop["open_windows"].assert_not_called()
-        house = self.a.props["house"].label
+        house = self.a.props["house"].canvas
         self.drag((LEFT + 1500, FLOOR - 5), (LEFT + 1500, FLOOR - 5), widget=house)  # a click, which would open the stash
         self.assertFalse(self.a.shelf.open)
 

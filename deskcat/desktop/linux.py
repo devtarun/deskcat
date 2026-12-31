@@ -1,0 +1,373 @@
+"""Linux, through X11, which Wayland desktops run too. There the cat is told nothing about other programs' windows,
+and knows the cursor only while it is over the cat's own.
+
+GNOME on Wayland ignores the shape of a window except for clicks, so see-through windows are 32 bits deep, with
+the pixel of the key colour set to nothing at all. Tk can draw neither photos nor text in those: see PHOTOS and `plain`.
+"""
+
+import ctypes
+import fcntl
+import os
+import re
+import subprocess
+import sys
+import tkinter as tk
+from ctypes import byref
+from functools import lru_cache
+from pathlib import Path
+
+NAME = "Linux"
+PHOTOS = False
+FROZEN = getattr(sys, "frozen", False)
+LOCK = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/deskcat-{os.getuid()}") / "deskcat.lock"
+AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart"
+
+P, XID, INT, SHORT = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ushort
+
+
+class _Color(ctypes.Structure):
+    _fields_ = [("pixel", XID), ("red", SHORT), ("green", SHORT), ("blue", SHORT), ("flags", ctypes.c_char)]
+
+
+class _Rectangle(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("w", SHORT), ("h", SHORT)]
+
+
+# --- talking to X ----------------------------------------------------------------------------
+
+def _load(name, **functions):
+    """A library, given {function: (what it returns, *what it takes)}."""
+    library = ctypes.CDLL(name)
+    for function, (returns, *takes) in functions.items():
+        getattr(library, function).restype, getattr(library, function).argtypes = returns, takes
+    return library
+
+
+_Failed = ctypes.CFUNCTYPE(INT, P, P)
+
+
+@lru_cache(maxsize=None)
+def _x():
+    """(Xlib, our own connection, the window behind all others). Any thread may use it."""
+    x = _load("libX11.so.6", XInitThreads=(INT,), XOpenDisplay=(P, ctypes.c_char_p), XDefaultRootWindow=(XID, P), XFlush=(INT, P), XFree=(INT, P),
+              XSetErrorHandler=(P, P), XInternAtom=(XID, P, ctypes.c_char_p, INT), XQueryPointer=(INT, P, XID, P, P, P, P, P, P, P),
+              XQueryTree=(INT, P, XID, P, P, P, P), XGetGeometry=(INT, P, XID, P, P, P, P, P, P, P), XRaiseWindow=(INT, P, XID), XSetInputFocus=(INT, P, XID, INT, XID),
+              XMapWindow=(INT, P, XID), XUnmapWindow=(INT, P, XID), XGetDefault=(ctypes.c_char_p, P, ctypes.c_char_p, ctypes.c_char_p),
+              XGetWindowProperty=(INT, P, XID, XID, ctypes.c_long, ctypes.c_long, INT, XID, P, P, P, P, P),
+              XChangeProperty=(INT, P, XID, XID, XID, INT, INT, P, INT))
+    x.XInitThreads()
+    x.XSetErrorHandler(_ignore)  # a window may be gone by the time we ask about it, which would end the program
+    display = x.XOpenDisplay(None)
+    if not display:
+        raise OSError("no display")
+    return x, display, x.XDefaultRootWindow(display)
+
+
+@_Failed
+def _ignore(display, error):
+    return 0
+
+
+@lru_cache(maxsize=None)
+def _atom(name):
+    x, d, _ = _x()
+    return x.XInternAtom(d, name.encode(), 0)
+
+
+def _property(window, name, most=1024):
+    """The numbers in a property of a window, or []."""
+    x, d, _ = _x()
+    kind, form, n, left, data = XID(), INT(), XID(), XID(), P()
+    if x.XGetWindowProperty(d, window, _atom(name), 0, most, 0, 0, byref(kind), byref(form), byref(n), byref(left), byref(data)) or not data:
+        return []
+    out = list(ctypes.cast(data, ctypes.POINTER(XID))[:n.value]) if form.value == 32 else []
+    x.XFree(data)
+    return out
+
+
+def _pointer():
+    """(x, y, buttons and keys held)"""
+    x, d, root = _x()
+    a, b, px, py, wx, wy, held = XID(), XID(), INT(), INT(), INT(), INT(), ctypes.c_uint()
+    x.XQueryPointer(d, root, *map(byref, (a, b, px, py, wx, wy, held)))
+    return px.value, py.value, held.value
+
+
+def _tree(window):
+    """(the window it is in, [the windows in it, back to front])"""
+    x, d, _ = _x()
+    root, parent, inside, n = XID(), XID(), P(), ctypes.c_uint()
+    if not x.XQueryTree(d, window, *map(byref, (root, parent, inside, n))):
+        return 0, []
+    out = list(ctypes.cast(inside, ctypes.POINTER(XID))[:n.value]) if inside else []
+    if inside:
+        x.XFree(inside)
+    return parent.value, out
+
+
+def _size(window):
+    x, d, _ = _x()
+    root, left, top, w, h, border, depth = XID(), INT(), INT(), *(ctypes.c_uint() for _ in range(4))
+    x.XGetGeometry(d, window, *map(byref, (root, left, top, w, h, border, depth)))
+    return w.value, h.value
+
+
+# --- the screen, and the cat's place on it -----------------------------------------------
+
+def become_dpi_aware():
+    x, d, _ = _x()  # before Tk, so that what Tk doesn't expect to fail comes to us
+    try:
+        return max(1, float(x.XGetDefault(d, b"Xft", b"dpi") or 96) / 96)
+    except ValueError:
+        return 1
+
+
+def claim_single_instance():
+    """The returned file has to stay open. None means a cat is already out."""
+    LOCK.parent.mkdir(mode=0o700, exist_ok=True)
+    file = open(LOCK, "w")
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        file.close()
+        return None
+    return file
+
+
+def already_running():
+    if not LOCK.exists():
+        return False
+    with open(LOCK) as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def perch():
+    """(left, right, floor): the bottom of what panels and docks leave free."""
+    w, h = _size(_x()[2])
+    area = _property(_x()[2], "_NET_WORKAREA", 4)
+    if len(area) == 4 and area[2] > w / 4 and area[1] + area[3] > h / 2:
+        return area[0], min(w, area[0] + area[2]), min(h, area[1] + area[3])
+    return 0, w, h
+
+
+def cursor():
+    return _pointer()[:2]
+
+
+def mouse_down():
+    return bool(_pointer()[2] & 1 << 8)  # Button1Mask
+
+
+# --- D-Bus, which knows how long the user has been away ---------------------------------------------
+
+@lru_cache(maxsize=None)
+def _bus():
+    """(gio, glib, the session's bus)"""
+    glib = _load("libglib-2.0.so.0", g_variant_print=(P, P, INT), g_free=(None, P), g_variant_unref=(None, P), g_clear_error=(None, P))
+    gio = _load("libgio-2.0.so.0", g_bus_get_sync=(P, INT, P, P),
+                g_dbus_connection_call_sync=(P, P, *[ctypes.c_char_p] * 4, P, P, INT, INT, P, P))
+    bus = gio.g_bus_get_sync(2, None, None)
+    if not bus:
+        raise OSError("no session bus")
+    return gio, glib, bus
+
+
+def _call(name, path, method, wait=300):
+    """What a method without arguments answers, as GLib writes it down. Raises OSError if it doesn't."""
+    gio, glib, bus = _bus()
+    interface, _, method = method.rpartition(".")
+    answer = gio.g_dbus_connection_call_sync(bus, name.encode(), path.encode(), interface.encode(), method.encode(), None, None, 1, wait, None, None)
+    if not answer:
+        raise OSError(f"{name} didn't answer")
+    words = glib.g_variant_print(answer, 0)
+    try:
+        return ctypes.string_at(words).decode()
+    finally:
+        glib.g_free(words)
+        glib.g_variant_unref(answer)
+
+
+_missing = set()  # what turned out not to be on this desktop
+
+
+def idle_seconds():
+    if "idle" not in _missing:
+        try:
+            return int(re.search(r"\d+", _call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
+                                               "org.gnome.Mutter.IdleMonitor.GetIdletime"))[0]) / 1000
+        except (OSError, TypeError):
+            _missing.add("idle")
+    return 0
+
+
+# --- deskcat's own windows ----------------------------------------------------------------
+
+_holders = {}  # {number: window} of those that have the keyboard for another
+_raised = set()  # windows that have been put in front at least once
+
+
+def font(size, bold=False, code=False):
+    return "monospace" if code else "Ubuntu Sans", size, "bold" if bold else "normal"
+
+
+def clear(root, key):
+    like = getattr(root, "deskcat_like", None)  # a window that is 32 bits deep, for others to be like
+    if not like:
+        like = root.deskcat_like = tk.Toplevel(root, visual="truecolor 32", colormap="new")
+        like.withdraw()
+        like.update_idletasks()
+        lib = _load(f"libtk{tk.TkVersion}.so", Tk_MainWindow=(P, P), Tk_NameToWindow=(P, P, ctypes.c_char_p, P),
+                    Tk_GetColor=(ctypes.POINTER(_Color), P, P, ctypes.c_char_p))
+        tcl = root.tk.interpaddr()
+        window = lib.Tk_NameToWindow(tcl, str(like).encode(), lib.Tk_MainWindow(tcl))
+        # Tk remembers each colour by its name, and never lets go of this one, as it isn't given back.
+        lib.Tk_GetColor(tcl, window, key.encode()).contents.pixel = 0
+    return {"visual": like, "colormap": like}
+
+
+def plain(window):
+    root = window.nametowidget(".")
+    return {"visual": f"{root.winfo_visual()} {root.winfo_depth()}", "colormap": root}
+
+
+def see_through(window, key):
+    """Its depth has seen to that."""
+
+
+def solid(window, rectangles, x=0, y=0):
+    lib, d, _ = _x()
+    if not window.winfo_ismapped():
+        window.update_idletasks()  # only a window that has been shown has its outer one, and that is where clicks arrive
+    shapes = (_Rectangle * len(rectangles))(*((l + x, t + y, w, h) for l, t, w, h in rectangles))
+    _ext().XShapeCombineRectangles(d, _outer(window.winfo_id()), 2, 0, 0, shapes, len(shapes), 0, 0)  # ShapeInput, ShapeSet
+    lib.XFlush(d)
+
+
+@lru_cache(maxsize=None)
+def _ext():
+    return _load("libXext.so.6", XShapeCombineRectangles=(None, P, XID, INT, INT, INT, P, INT, INT, INT))
+
+
+def unseen(window, key):
+    """An empty window takes clicks, as long as nobody says where it is solid."""
+
+
+def typed(window):
+    """Give it a companion of one pixel, hidden behind it, that has the keyboard for it.
+
+    Desktops don't give the keyboard to a window without a frame, and keep all others behind those. But once
+    the companion has it, it may pass it on.
+    """
+    holder = _holders[window.winfo_id()] = tk.Toplevel(window, bg=window["bg"])
+    holder.withdraw()
+    holder.attributes("-type", "splash")  # which has no title bar, and isn't listed among the apps
+    holder.leaving = None
+    holder.bind("<FocusIn>", lambda _: holder.leaving or window.focus_lastfor().focus_force())
+
+
+def appear(window):
+    if holder := _holders.get(window.winfo_id()):
+        window.update_idletasks()
+        holder.geometry(f"1x1+{window.winfo_rootx() + window.winfo_width() // 2}+{window.winfo_rooty() + window.winfo_height() // 2}")
+        if holder.leaving:
+            holder.after_cancel(holder.leaving)
+            holder.leaving = None
+            holder.withdraw()
+        if holder.state() == "withdrawn":
+            holder.deiconify()
+            holder.focus_force()
+
+
+def vanish(window):
+    """The desktop hands the keyboard back when the window that has it leaves, so that has to be the companion."""
+    holder = _holders.get(window.winfo_id())
+    if holder and not holder.leaving and holder.state() == "normal":
+        if window.focus_get() is None:  # the user is in another app already
+            holder.withdraw()
+        else:
+            holder.leaving = holder.after(50, lambda: (setattr(holder, "leaving", None), holder.withdraw()))
+            # And X must not leave it to whatever is under the pointer: if that is the cat, Tk takes note, and takes
+            # the keyboard away from the app that has it by then once the pointer moves on.
+            lib, d, _ = _x()
+            lib.XSetInputFocus(d, _outer(holder.winfo_id()), 0, 0)  # RevertToNone, CurrentTime
+            lib.XFlush(d)
+
+
+def raise_above_taskbar(hwnd):
+    _raised.add(hwnd)
+    x, d, _ = _x()
+    x.XRaiseWindow(d, _outer(hwnd))
+    x.XFlush(d)
+
+
+def _outer(window):
+    """What it is in, right below the root, as Tk puts another window around each."""
+    root = _x()[2]
+    while (around := _tree(window)[0]) and around != root:
+        window = around
+    return window
+
+
+def covered(hwnds):
+    """Whether these windows, given back to front, are out of order. Nothing else gets in front of windows without a frame."""
+    if not _raised.issuperset(hwnds):
+        return True  # GNOME may have them in another order than X until they are moved
+    order = {window: i for i, window in enumerate(_tree(_x()[2])[1])}
+    places = [order[window] for window in map(_outer, hwnds) if window in order]
+    return places != sorted(places)
+
+
+def set_visible(hwnd, visible):
+    x, d, _ = _x()
+    (x.XMapWindow if visible else x.XUnmapWindow)(d, _outer(hwnd))
+    x.XFlush(d)
+
+
+def focused():
+    """The window the user is typing in, or None, also if it isn't one of X."""
+    return next(iter(_property(_x()[2], "_NET_ACTIVE_WINDOW", 1)), 0) or None
+
+
+def fullscreen_app():
+    window = focused()
+    return bool(window) and _atom("_NET_WM_STATE_FULLSCREEN") in _property(window, "_NET_WM_STATE")
+
+
+# --- files ----------------------------------------------------------------------------------
+
+def open_file(path):
+    subprocess.Popen(["xdg-open", str(path)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# --- starting along with the system -------------------------------------------------------
+
+def _command():
+    return [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve().parents[2] / "run.pyw")]
+
+
+def _quoted(word):
+    """As a .desktop file wants it, where % stands for something too."""
+    return '"' + re.sub(r'(["`$\\])', r"\\\1", word).replace("\\", "\\\\").replace("%", "%%") + '"'
+
+
+def autostart_enabled(program=None, name="deskcat"):
+    """Whether the cat starts when the user signs in; given a program, whether it is that one which starts."""
+    try:
+        text = (AUTOSTART / f"{name}.desktop").read_text("utf-8")
+    except OSError:
+        return False
+    return program is None or f"Exec={_quoted(str(program))}" in text.splitlines()
+
+
+def set_autostart(on, name="deskcat"):
+    file = AUTOSTART / f"{name}.desktop"
+    if on:
+        AUTOSTART.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"[Desktop Entry]\nType=Application\nName=deskcat\nComment=A cat on your screen\n"
+                        f"Exec={' '.join(map(_quoted, _command()))}\nTerminal=false\n", "utf-8")
+    else:
+        file.unlink(missing_ok=True)

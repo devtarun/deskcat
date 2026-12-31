@@ -45,8 +45,47 @@ def screen_pixels(x, y, w, h):
 
 # --- deskcat's own windows ----------------------------------------------------------------
 
+NAME = "the computer"  # as in "Start with ..."
+PHOTOS = True  # whether a photo can be drawn in a see-through window. If not, pictures are bitmaps, one for each colour
+
+
+def font(size, bold=False, code=False):
+    """What to give Tk as a font. The size is in points, or in pixels if negative."""
+    return "TkFixedFont" if code else "TkDefaultFont", size, "bold" if bold else "normal"
+
+
+def clear(root, key):
+    """Options to create a Toplevel with, if it is to be see-through."""
+    return {}
+
+
+def plain(window):
+    """Options to create a Frame with that has text in it, inside a see-through window."""
+    return {}
+
+
 def see_through(window, key):
     """Show nothing where a Tk window has the colour key, and let clicks there through."""
+
+
+def solid(window, rectangles, x=0, y=0):
+    """Where a see-through window takes clicks, as (left, top, width, height), for systems that don't go by what is drawn. All moved by x, y."""
+
+
+def unseen(window, key):
+    """Have a window take clicks without anyone seeing it."""
+
+
+def typed(window):
+    """Let the user type in a window, on systems that keep the keyboard from windows without a frame."""
+
+
+def appear(window):
+    """After a window has been moved to where it is wanted."""
+
+
+def vanish(window):
+    """After it has been moved away again."""
 
 
 def handle(window):

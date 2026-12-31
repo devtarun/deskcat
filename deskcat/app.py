@@ -15,7 +15,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from . import __version__, ask, claude_hook, desktop, helpers, inbox, pc, questions, trees
+from . import __version__, ask, claude_hook, desktop, helpers, inbox, pc, questions, trees, windows
 from .brain import ASLEEP, BALL, Ball, Bowl, Cat, Dangle, World, on_tree, tree_ledges
 from .answers import Answers
 from .askbox import AskBox
@@ -24,7 +24,7 @@ from .command import TRICKS
 from .downloads import Downloads, short
 from .furniture import Prop, Rope
 from .inbox import HOME
-from .sprites import COATS, GROUND, H, HEAD, W, frame_png, icon_png
+from .sprites import COATS, GROUND, H, HEAD, W, frame_cells, icon
 from .panel import Contents, Panel, Part, Row
 from .shelf import Shelf
 from .toy import Toy
@@ -101,22 +101,20 @@ class App(Answers):
         self.settings = load_settings()
         before = desktop.focused()
         self.root = root = tk.Tk()
-        root.title("deskcat")
-        root.overrideredirect(True)
-        root.configure(bg=KEY)
-        root.attributes("-topmost", True)
-        desktop.see_through(root, KEY)
+        root.withdraw()  # it only runs the others, as not every system lets it be see-through
         root.report_callback_exception = self._crashed
-        self.canvas = tk.Canvas(root, bg=KEY, highlightthickness=0, cursor="hand2")
+        self.body = windows.make(root, KEY, KEY)
+        self.body.title("deskcat")
+        self.canvas = tk.Canvas(self.body, bg=KEY, highlightthickness=0, cursor="hand2")
         self.canvas.pack()
-        self.sprite = self.canvas.create_image(0, 0, anchor="nw")
+        self.sprite = windows.Picture(self.canvas, "nw")
         self.icons = []
         self.drawn = self.placed = self.held = None  # what is on screen already
 
         self.image = lru_cache(maxsize=400)(
-            lambda *a: tk.PhotoImage(master=root, data=frame_png(*a), format="png"))
+            lambda frame, coat, scale, flip: windows.Art(root, *frame_cells(frame, coat, flip), scale))
         self.icon = lru_cache(maxsize=32)(
-            lambda *a: tk.PhotoImage(master=root, data=icon_png(*a), format="png"))
+            lambda kind, scale: windows.Art(root, *icon(kind), scale))
 
         left, right, floor = self.ledge = desktop.perch()
         self.cat = Cat(left + (right - left) * .6, floor, self.scale)
@@ -124,10 +122,7 @@ class App(Answers):
 
         # Lying down leaves the cursor over nothing, so an all but invisible window takes the
         # clicks still coming, or they would land in whatever is behind the cat.
-        self.window = tk.Toplevel(root, bg="black")
-        self.window.overrideredirect(True)
-        self.window.attributes("-topmost", True, "-alpha", .01)
-        self.window.geometry("10x10+-9000+-9000")
+        self.window = windows.make(root, KEY, KEY, unseen=True)
         self.catching = False
         self.toy = Toy(root, KEY)
         self.bubble = Bubble(root, KEY, self._open_message, self._dismiss, self._press_button, self._pick)
@@ -138,7 +133,7 @@ class App(Answers):
         self.workshop = Workshop(root, lambda tree: self._set("tree", None if tree == trees.ORIGINAL else tree), self._workshop_closed)
         self.stage = None, 0  # of the break after focusing, and since when
         self.mail, self.arriving = [], queue.SimpleQueue()
-        self.letter = self.canvas.create_image(0, 0, state="hidden")
+        self.letter = windows.Picture(self.canvas)
         self.ball = Ball(left + (right - left) * .7, floor)
         self.props = {name: Prop(root, KEY, name, lambda n=name: self._grab_prop(n), lambda n=name: self._drag_prop(n),
                                  lambda n=name: self._drop_prop(n)) for name in ("house", "tree", "food", "water", "ball")}
@@ -147,13 +142,13 @@ class App(Answers):
         self.bowls = {"food": Bowl(0), "water": Bowl(0, self.settings["glass"][0])}
         self.dropped = queue.SimpleQueue()
         self.shelf = Shelf(root, self._take, self._options, self._forget)
-        for widget in (self.canvas, self.props["house"].label, self.props["tree"].label, self.shelf.window):
+        for widget in (self.canvas, self.props["house"].canvas, self.props["tree"].canvas, self.shelf.window):
             desktop.accept_files(widget, self.dropped.put)
         self.hot = self.low = None  # complaints, from _watch_pc
         self.button_at = None  # where the mouse button went down, whoever's window that was on
         self.buttons = []  # taskbar app buttons, kept up to date by _watch_icons
-        root.update()  # the window appears here, and Windows hands a new window the focus
-        self.hwnd = desktop.handle(root)
+        root.update()  # the windows appear here, and Windows hands a new window the focus
+        self.hwnd = desktop.handle(self.body)
         desktop.make_overlay(self.hwnd)
         for hwnd in (self.hwnd, *self.toy.attach()):
             desktop.return_focus(hwnd, before)
@@ -549,10 +544,9 @@ class App(Answers):
         if held != self.held:
             self.held = held
             if held:
-                self.canvas.coords(self.letter, *held[1:3])
-                self.canvas.itemconfigure(self.letter, image=self.icon(cat.holding, s))
-                self.canvas.tag_raise(self.letter)
-            self.canvas.itemconfigure(self.letter, state="normal" if held else "hidden")
+                self.letter.move(*held[1:3])
+            self.letter.show(self.icon(cat.holding, s) if held else None)
+            self.letter.lift()
         message = cat.thought or (self._mail() if cat.speaking else None)
         if message and not self.panel.open:  # it would cover the bubble
             left, right, _ = self.ledge
@@ -647,27 +641,30 @@ class App(Answers):
         at = round(cat.x - W * s / 2), round(cat.y - GROUND * s)
         if at != self.placed:
             self.placed = at
-            self.root.geometry(f"+{at[0]}+{at[1]}")
+            self.body.geometry(f"+{at[0]}+{at[1]}")
         if cat.flopping() != self.catching:
             self.catching = not self.catching
-            self.window.geometry(f"{32 * s}x{36 * s}+{round(cat.x - 16 * s)}+{round(cat.y - 36 * s)}"
-                                 if self.catching else "10x10+-9000+-9000")
-            self.window.update_idletasks()
+            if self.catching:
+                windows.put(self.window, round(cat.x - 16 * s), round(cat.y - 36 * s), f"{32 * s}x{36 * s}")
+            else:
+                windows.away(self.window)
 
     def _paint(self, image, s):
         cat = self.cat
-        self.canvas.itemconfigure(self.sprite, image=image)
+        if image is not self.sprite.shown:
+            self.sprite.show(image)
+            desktop.solid(self.body, image.spans)
         while len(self.icons) < len(cat.particles):
-            self.icons.append(self.canvas.create_image(0, 0))
-        for i, item in enumerate(self.icons):
+            self.icons.append(windows.Picture(self.canvas))
+        for i, effect in enumerate(self.icons):
             if i < len(cat.particles):
                 p = cat.particles[i]
                 # Colour-key windows have no alpha, so effects shrink away instead of fading.
                 size = s if p.age < p.life * .75 else max(1, s - 1)
-                self.canvas.coords(item, p.x * s, p.y * s)
-                self.canvas.itemconfigure(item, image=self.icon(p.kind, size), state="normal")
+                effect.move(p.x * s, p.y * s)
+                effect.show(self.icon(p.kind, size))
             else:
-                self.canvas.itemconfigure(item, state="hidden")
+                effect.show(None)
 
     pending = None  # a double click, unless there turn out to be more
     clicks = 0, 0.0  # in quick succession, and when the last one was
@@ -798,7 +795,7 @@ class App(Answers):
                     toggle("Keep a house, toys and bowls", "furniture")]),
                 Part("Answers come from", "choices", self._answer_rows(), 4),
                 Part("", "about", [Row(f"deskcat {__version__}", lambda: None, False)])]}
-        foot = [*given("autostart", Row("Start with Windows", lambda: desktop.set_autostart(not starts), ticked=starts)),
+        foot = [*given("autostart", Row(f"Start with {desktop.NAME}", lambda: desktop.set_autostart(not starts), ticked=starts)),
                 Row("Goodbye", self.root.destroy)]
         return Contents(have["name"], says, have["coat"], self._tree(), tabs, foot)
 
@@ -918,7 +915,7 @@ class App(Answers):
 def main(kind=None):
     """`kind` is an App with more in it, for whoever builds on this one."""
     if not desktop.READY:
-        sys.exit("deskcat only runs on Windows so far.")
+        sys.exit("deskcat only runs on Windows and Linux so far.")
     instance = desktop.claim_single_instance()
     if instance:
         (kind or App)().run()

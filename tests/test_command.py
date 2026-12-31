@@ -138,7 +138,7 @@ class Mcp(Base):
         self.assertEqual([command.answer(t)["error"]["code"] for t in ("oops", "[1]", '{"id": 1, "method": "x"}')], [-32700, -32600, -32601])
         self.assertEqual(self.got(), [])
 
-    @unittest.skipUnless(sys.platform == "win32", "deskcat only runs on Windows so far")
+    @unittest.skipUnless(desktop.READY, "deskcat doesn't run here yet")
     def test_a_whole_conversation_with_a_real_process(self):
         lines = [{"id": 1, "method": "initialize", "params": {}}, {"method": "notifications/initialized"},
                  {"id": 2, "method": "tools/call", "params": {"name": "say", "arguments": {"title": "é 猫"}}}]

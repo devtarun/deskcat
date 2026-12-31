@@ -3,6 +3,7 @@
 import os
 import tkinter as tk
 
+from . import desktop, windows
 from .bubble import BG, EDGE
 
 HOVER, FAINT, TEXT = "#ffe9c9", "#9a857c", "#2a1d1a"
@@ -23,10 +24,7 @@ class Shelf:
 
     def __init__(self, root, take, options, forget):
         self.take, self.options, self.forget = take, options, forget
-        self.window = tk.Toplevel(root, bg=EDGE)
-        self.window.overrideredirect(True)
-        self.window.geometry("+-9000+-9000")
-        self.window.attributes("-topmost", True)
+        self.window = windows.make(root, EDGE)
         self.body = None
         self.open = False
 
@@ -36,7 +34,7 @@ class Shelf:
         self.body = body = tk.Frame(self.window, bg=BG, padx=8, pady=6)
         body.pack(padx=3, pady=3)
         hint = "Drag things out to where you want them" if stash else f"Drop files or folders on {name or 'the cat'}, the tree or the house"
-        tk.Label(body, text=hint, bg=BG, fg=FAINT, font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 3))
+        tk.Label(body, text=hint, bg=BG, fg=FAINT, font=desktop.font(9)).pack(anchor="w", pady=(0, 3))
         for bundle in stash:
             self._row(bundle, title(bundle), bundle)
         if len(stash) > 1:
@@ -44,8 +42,7 @@ class Shelf:
         self.window.update_idletasks()
         w, h = self.window.winfo_reqwidth(), self.window.winfo_reqheight()
         self.box = round(max(left, min(right - w, x - w / 2))), round(max(top, bottom - h)), w, h
-        self.window.geometry(f"+{self.box[0]}+{self.box[1]}")
-        self.window.update_idletasks()
+        windows.put(self.window, *self.box[:2])
         self.open = True
 
     def _row(self, bundle, text, paths):
@@ -54,13 +51,13 @@ class Shelf:
         there = [p for p in paths if os.path.exists(p)]
         sign = "\u2261" if bundle is None else "\U0001f4c1" if os.path.isdir(paths[0]) else "\U0001f4c4"
         parts = [tk.Label(row, text=sign, font=("Segoe UI Emoji", 10), width=3),
-                 tk.Label(row, text=text + ("" if there else "  (missing)"), font=("Segoe UI", 10), anchor="w")]
+                 tk.Label(row, text=text + ("" if there else "  (missing)"), font=desktop.font(10), anchor="w")]
         parts[0].pack(side="left")
         parts[1].pack(side="left", fill="x", expand=True, ipady=3)
         for part in parts:
             part.configure(bg=BG, fg=TEXT if there else FAINT)
         if bundle is not None:
-            cross = tk.Label(row, text="\u2715", bg=BG, fg=FAINT, font=("Segoe UI", 9), padx=6)
+            cross = tk.Label(row, text="\u2715", bg=BG, fg=FAINT, font=desktop.font(9), padx=6)
             cross.pack(side="right")
             cross.bind("<Button-1>", lambda _: self.forget(bundle))
         start = [None]
@@ -89,5 +86,4 @@ class Shelf:
     def hide(self):
         if self.open:
             self.open = False
-            self.window.geometry("+-9000+-9000")
-            self.window.update_idletasks()
+            windows.away(self.window)

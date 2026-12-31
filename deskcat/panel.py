@@ -5,7 +5,7 @@ from functools import lru_cache
 from tkinter import font as tkfont
 from typing import Callable, NamedTuple
 
-from . import ask, desktop
+from . import ask, desktop, windows
 from .bubble import BG, EDGE, GOOD
 from .props import art
 from .sprites import GROUND, Frame, colour, encode_png, render
@@ -110,15 +110,11 @@ class Panel:
     def __init__(self, root, key, zoom, read, where, helper, submit, rename, closed):
         self.read, self.where, self.helper, self.submit, self.rename, self.closed = read, where, helper, submit, rename, closed
         self.zoom, self.s = zoom, max(1, int(2 * zoom))  # and the size of a cell
-        self.window = w = tk.Toplevel(root, bg=key)
-        w.overrideredirect(True)
-        w.geometry("+-9000+-9000")
-        w.attributes("-topmost", True)
-        desktop.see_through(w, key)
+        self.window = w = windows.make(root, key, key, typed=True)
         self.canvas = tk.Canvas(w, bg=key, highlightthickness=0)
         self.canvas.pack()
         w.bind("<Escape>", lambda _: self.hide())
-        w.bind("<FocusOut>", lambda _: w.after_idle(self._left))
+        w.bind("<FocusOut>", lambda _: w.after(100, self._left))  # it may only be on its way here
         self.image = lru_cache(maxsize=200)(lambda draw, *a: self._photo(draw(*a)))
         self.text, self.name = tk.StringVar(root), tk.StringVar(root)
         self.text.trace_add("write", lambda *_: self._listen())
@@ -130,7 +126,7 @@ class Panel:
         return round(n * self.zoom)
 
     def _font(self, size=14, bold=False):
-        return "Segoe UI Semibold" if bold else "Segoe UI", -self._px(size)
+        return desktop.font(-self._px(size), bold)
 
     def _photo(self, picture):
         w, h, cells = picture
@@ -161,8 +157,7 @@ class Panel:
             l, t = round(x + beside if x + beside + w <= right else max(left, x - beside - w)), max(0, feet - h)
         self.box = l, t, w, h
         self._frame(w, h, b, max(8 * b, min(w - 8 * b, x - l)) if above else None)
-        self.window.geometry(f"{w}x{h + TAIL * b}+{l}+{t}")
-        self.window.update_idletasks()
+        windows.put(self.window, l, t, f"{w}x{h + TAIL * b}")
 
     def _frame(self, w, h, b, tail):
         """Square-cornered steps, to match the cat's pixels, as around its speech bubble."""
@@ -193,8 +188,7 @@ class Panel:
     def hide(self):
         if self.open:
             self.open = False
-            self.window.geometry("+-9000+-9000")
-            self.window.update_idletasks()
+            windows.away(self.window)
             self.closed()
 
     # --- putting it together
@@ -203,7 +197,7 @@ class Panel:
         """Once: later only the tab in use is drawn again, as laying out all of them takes a while."""
         p, b = self._px, 2 * self.s
         self.keys, self.cards, self.high = {}, None, 0
-        self.body = body = tk.Frame(self.canvas, bg=BG)
+        self.body = body = tk.Frame(self.canvas, bg=BG, **desktop.plain(self.window))
         self.canvas.create_window(b, b, anchor="nw", window=body)
         self._head(body).pack(fill="x", padx=(p(12), p(8)), pady=(p(8), 0))
         self._ask(body).pack(fill="x", padx=p(12), pady=p(8))

@@ -18,7 +18,7 @@ if __name__ == "__main__":
 
 from deskcat import desktop, questions  # noqa: E402
 from deskcat.inbox import HOME, claim, post, spoken  # noqa: E402
-from deskcat.watch import stem, window_of  # noqa: E402
+from deskcat.watch import stem, tab, window_of  # noqa: E402
 
 LONG = 30
 JUST = 60  # seconds in which the agent's own words, through the cat, make "finished" old news
@@ -63,9 +63,12 @@ def handle(event, home=HOME, now=None, agent=CLAUDE):
         reviewer = "user" if agent is CLAUDE else _reviewer(event.get("transcript_path"))
         if reviewer not in ("user", None):
             return None  # Codex has something else decide, and that is asked after us
-        asks = _question(event) if agent is CLAUDE and event.get("tool_name") == ASK else _permission(event, agent, _window(started)) if reviewer else None
-        if asks and _wanted(asks["switch"], home) and desktop.already_running():
-            return _ask(event, f"{agent.name}: {project}", _window(started), origin, home, **asks)
+        window = _window(started)
+        if any(_wanted(s, home) for s in ("answer", agent.switch)) and desktop.already_running():
+            other_tab = _other_tab(window)
+            asks = _question(event) if agent is CLAUDE and event.get("tool_name") == ASK else _permission(event, agent, window, other_tab) if reviewer else None
+            if asks and _wanted(asks["switch"], home):
+                return _ask(event, f"{agent.name}: {project}", window, origin, home, other_tab=other_tab, **asks)
         if agent is CLAUDE:
             return None  # it sends a notification as well, if it is kept waiting
     if kind == "UserPromptSubmit":
@@ -83,7 +86,7 @@ def handle(event, home=HOME, now=None, agent=CLAUDE):
             post(f"{agent.name}: {project}", f"finished in {spoken(seconds)}", home=home, window=window, origin=origin)
     elif kind in ("Notification", "PermissionRequest"):
         window = _window(started)
-        if questions.pending(event.get("session_id"), home) and not (window and window == desktop.focused()):
+        if questions.pending(event.get("session_id"), home) and (questions.in_other_tab(event.get("session_id"), home) or not (window and window == desktop.focused())):
             return None  # the bubble has the question itself
         post(f"{agent.name}: {project}", "needs your permission", False, home=home, window=window, origin=origin)
     return None
@@ -98,17 +101,20 @@ def _question(event):
     return None
 
 
-def _permission(event, agent, window):
-    """The same for a command it wants to run. Only if the user has left the window, as it is asked there once they are back."""
+def _permission(event, agent, window, other_tab):
+    """The same for a command it wants to run. Only if the user has left the window, or its tab, as it is asked there once they are back."""
     code = questions.command(event.get("tool_input")) if event.get("tool_name") in COMMANDS else None
-    if not code or not window or window == desktop.focused():
+    def back():
+        return desktop.focused() == window and not other_tab()
+
+    if not code or not window or back():
         return None
     return {"switch": agent.switch, "question": "wants to run this:", "code": code, "options": [(ALLOW, ""), (DENY, "")], "unanswered": "needs your permission",
-            "over": lambda: desktop.focused() == window or not desktop.already_running(),
+            "over": lambda: back() or not desktop.already_running(),
             "says": {ALLOW: {"behavior": "allow"}, DENY: {"behavior": "deny", "message": DENIED}}.get}
 
 
-def _ask(event, title, window, origin, home, switch, question, options, unanswered, says, over=lambda: False, code=None):
+def _ask(event, title, window, origin, home, switch, question, options, unanswered, says, other_tab, over=lambda: False, code=None):
     """Wait for the user to answer in the bubble.
 
     Claude Code asks in its own window meanwhile, and goes on without us if that is answered. Codex only asks there once we have ended
@@ -116,7 +122,7 @@ def _ask(event, title, window, origin, home, switch, question, options, unanswer
     """
     above = _callers()
     picked = questions.wait(event.get("session_id"), title, question, options, window, PATIENCE - 60, lambda: over() or any(map(desktop.has_ended, above)), home,
-                            code=code, switch=switch, origin=origin)
+                            other_tab, code=code, switch=switch, origin=origin)
     if picked is False:  # so that it isn't forgotten
         post(title, unanswered, False, home=home, window=window, origin=origin)
     decision = says(picked) if picked else None
@@ -147,14 +153,32 @@ def _reviewer(transcript):
         return None
 
 
+def _other_tab(window):
+    """A function that says whether the user is in this window, but in another tab than the agent."""
+    line = _line()
+    shown = tab(line[-1], window) if line and window else None
+
+    def other():
+        if not shown or desktop.focused() != window or shown():
+            return False
+        time.sleep(.15)  # the title of the window is a moment behind when that of the tab changes
+        return desktop.focused() == window and not shown()
+    return other
+
+
 def _callers():
     """The processes from the one that started us up to the agent, to follow. When one of them ends, nobody is listening any more."""
+    return [p for p in map(desktop.open_process, _line()) if p]
+
+
+def _line():
+    """Their ids, the agent's last."""
     running, pid, found = desktop.processes(), os.getpid(), []
     while len(found) < 6 and pid in running and running[pid][0] in running:
         pid = running[pid][0]
         found.append(pid)
         if stem(running[pid][1]) in ("claude", "node", "codex"):
-            return [p for p in map(desktop.open_process, found) if p]
+            return found
     return []
 
 

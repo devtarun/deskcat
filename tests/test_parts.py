@@ -136,6 +136,24 @@ class Commands(unittest.TestCase):
         self.assertEqual((find(12, 9), find(12, 8), find(12, 5)), (9, 8, None))  # two of them, and the user is in neither
         self.assertIsNone(find(31, 8))  # others are below their terminal, or in none
 
+    def test_tells_the_tabs_of_a_terminal_apart(self):
+        tree = {20: (1, "WindowsTerminal.exe"), 21: (20, "pwsh.exe"), 22: (21, "claude.exe"), 23: (20, "claude.exe"), 24: (20, "codex.exe"),
+                10: (999, "codex.exe"), 30: (2, "explorer.exe"), 31: (30, "claude.exe"), 32: (30, "claude.exe"), 40: (1, "Code.exe"), 41: (40, "claude.exe")}
+        titles = {21: "", 22: "✳ Fix the login", 23: "◑ Write tests", 24: "codex", 31: "Claude Code", 32: "C:\\apps\\claude.exe", 41: "✳ Fix the login"}
+
+        def shown(pid, title, window=7):
+            with mock.patch.object(desktop, "has_title", return_value=True), mock.patch.object(desktop, "windows_by_process", return_value={20: [7, 8], 40: [9]}), \
+                    mock.patch.object(desktop, "title", return_value=title), mock.patch.object(desktop, "console_title", titles.get):
+                is_shown = watch.tab(pid, window, tree)
+                return is_shown and is_shown()
+        self.assertEqual([shown(p, "◐ Fix the login") for p in (22, 23, 31)], [True, False, False])  # the sign in front turns, and may be behind
+        self.assertTrue(shown(23, "Administrator: ◑ Write tests"))
+        self.assertTrue(shown(21, "x") and shown(22, "") and shown(32, "x"))  # no telling
+        self.assertEqual((shown(10, "codex"), shown(10, "Write tests")), (True, False))  # the one in the background works for the one in there
+        tree[25] = (20, "codex.exe")
+        self.assertIsNone(shown(10, "codex"))  # for which of the two?
+        self.assertEqual((shown(41, "x", 9), shown(22, "x", 99), shown(5, "x")), (None, None, None))  # an editor calls its window something else
+
     def test_judges_commands(self):
         for line, want in (("cargo build", 1), ("node npm-cli.js test", 1), ("python train.py", 1), ("python", 0),
                            ("npm run dev", 0), ("node npm-cli.js start", 0), ("tsc --watch", 0), ("vim a", 0),

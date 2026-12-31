@@ -117,6 +117,30 @@ def _climb(pid, processes, windows, front):
     return None, climbed
 
 
+def tab(pid, window, processes=None):
+    """A function that says whether the tab a process runs in is the one shown in its window, or None if there is no telling.
+
+    Only Windows Terminal is known to put the title of the tab in front, which is that of its console, on the window.
+    """
+    processes = processes or desktop.processes()
+    around = processes, desktop.windows_by_process(), window
+    if not any(window in w and p in processes and stem(processes[p][1]) == "windowsterminal" for p, w in around[1].items()):
+        return None
+    found, climbed = _climb(pid, *around)
+    if found != window and climbed[-1:] != [None]:  # it works in the background, for one that may be in there
+        name = stem(processes[pid][1]) if pid in processes else ""
+        those = [p for p, (_, exe) in processes.items() if name in DETACHED and stem(exe) == name and _climb(p, *around)[0] == window]
+        if len(those) != 1:
+            return None
+        pid = those[0]
+
+    def shown():
+        there, ours = (re.sub(r"^\W+", "", t) for t in (desktop.title(window), desktop.console_title(pid)))  # without the sign that turns while it works
+        # A console that nobody named, or sees, has the path of its program. And a window may say "Administrator: " first.
+        return not there or not ours or ours.lower().endswith(".exe") or there.endswith(ours)
+    return shown
+
+
 class Watcher:
     def __init__(self, long=LONG):
         self.long = long

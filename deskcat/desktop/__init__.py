@@ -21,8 +21,8 @@ EVERYTHING = frozenset({
 
 if sys.platform == "win32":
     from .files import accept_files, add_shortcut, copy_files, drag_out, mouse_down, open_file, remove_shortcut, reveal
-    from .programs import (battery, close_process, has_ended, has_title, join_console, launch, open_process, outcome, processes, processor_times,
-                           time_used, wait_for, windows_by_process, words)
+    from .programs import (battery, close_process, console_title, has_ended, has_title, join_console, launch, open_process, outcome, processes, processor_times,
+                           time_used, title, wait_for, windows_by_process, words)
     from .uia import Taskbar
     from .win32 import (already_running, autostart_enabled, become_dpi_aware, bring_up, claim_single_instance, covered, cursor, downloads_folder,
                         focus, focused, frame, fullscreen_app, handle, idle_seconds, make_overlay, minimize, minimize_button,

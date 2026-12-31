@@ -36,6 +36,9 @@ for lib, name, result, args in [
     (kernel32, "WaitForMultipleObjects", wt.DWORD, (wt.DWORD, ctypes.POINTER(wt.HANDLE), wt.BOOL, wt.DWORD)),
     (kernel32, "GetExitCodeProcess", wt.BOOL, (wt.HANDLE, ctypes.POINTER(wt.DWORD))),
     (kernel32, "GetProcessTimes", wt.BOOL, (wt.HANDLE, *[ctypes.POINTER(U64)] * 4)),
+    (kernel32, "AttachConsole", wt.BOOL, (wt.DWORD,)),
+    (kernel32, "GetConsoleTitleW", wt.DWORD, (wt.LPWSTR, wt.DWORD)),
+    (user32, "GetWindowTextW", ctypes.c_int, (wt.HWND, wt.LPWSTR, ctypes.c_int)),
     (kernel32, "LocalFree", ctypes.c_void_p, (ctypes.c_void_p,)),
     (ntdll, "NtQueryInformationProcess", ctypes.c_long,
      (wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG))),
@@ -67,7 +70,7 @@ def launch(program):
 
 def join_console():
     """deskcat.exe has windows, so Windows gives it no output unless that goes to a pipe or a file."""
-    if sys.stdout is None and kernel32.AttachConsole(-1):
+    if sys.stdout is None and kernel32.AttachConsole(0xFFFFFFFF):
         sys.stdout = sys.stderr = open("CONOUT$", "w", encoding="utf-8")
         print()  # the terminal hasn't waited, and shows its prompt already
 
@@ -156,6 +159,22 @@ def time_used(handle):
 
 def has_title(hwnd):
     return user32.GetWindowTextLengthW(hwnd) > 0
+
+
+def title(hwnd):
+    text = ctypes.create_unicode_buffer(1024)
+    user32.GetWindowTextW(hwnd, text, len(text))
+    return text.value
+
+
+def console_title(pid):
+    """What the console a process runs in calls itself, or "". Only for a process that needs no console of its own, as it loses that."""
+    text = ctypes.create_unicode_buffer(1024)
+    kernel32.FreeConsole()
+    if kernel32.AttachConsole(pid):
+        kernel32.GetConsoleTitleW(text, len(text))
+        kernel32.FreeConsole()  # at once, or Ctrl+C over there would reach us too
+    return text.value
 
 
 def processor_times():

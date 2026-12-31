@@ -61,7 +61,7 @@ Each tick, `app.py` builds a `World` (taskbar ledge, cursor, idle time, hour) fr
 
 The prompt that has an agent do all this is `docs/install.txt`; `tools/site.py` copies it into the page.
 
-**Releasing.** Raise `__version__`, run `tools/exe.py` with the Python in `.venv` (not in git: `python -m venv .venv`, then `.venv/Scripts/python -m pip install pyinstaller==6.22.3`), and publish `dist/deskcat-stable.exe` and its `.sha256` under the tag of the version (`v1.0.0`). They keep those names, as the page, the readme and the prompt link to them in GitHub's latest release, and never name a version themselves.
+**Releasing.** Raise `__version__`, run `tools/exe.py` with the Python in `.venv` (not in git: `python -m venv .venv`, then `.venv/Scripts/python -m pip install pyinstaller==6.22.3`), and publish `dist/deskcat-stable.exe` and its `.sha256` under the tag of the version (`v1.2.0`). They keep those names, as the page, the readme and the prompt link to them in GitHub's latest release, and never name a version themselves.
 
 **The .exe** is `run.pyw` in one file that unpacks itself, which takes over a second each time, so its Claude hook is run in the background. In it `sys.frozen` is set and there is no Python to call: whatever writes down a command for later (`set_autostart`, `claude_hook._command`) has to name the .exe instead. As it has windows, its output only shows if it goes to a pipe or a file, or after `join_console`, and PowerShell doesn't wait for it. A new module that is only imported by name at run time would be missing from it.
 

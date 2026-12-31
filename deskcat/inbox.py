@@ -30,6 +30,7 @@ class Message:
     options: list = field(default_factory=list)  # what can be picked for one: (label, description)
     code: str | None = None  # the command it is about, if that is what an agent asks
     switch: str = "answer"  # the setting it is shown for
+    elsewhere: bool = False  # the user may be in that window, but not in the tab it was asked in
     claims: str | None = None  # not a message either, but word that the one with this title is from that origin
 
     @property

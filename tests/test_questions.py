@@ -251,6 +251,37 @@ class Permission(Base):
         (self.home / "claude" / "ab-1").unlink()  # without the window there is no telling when the user is back
         no(1)
 
+    def test_another_tab_of_the_same_window_is_somewhere_else(self):
+        shown = False
+        self.enterContext(mock.patch.object(claude_hook, "_line", lambda: [3, 2]))
+        self.enterContext(mock.patch.object(claude_hook, "tab", lambda pid, window: (lambda: shown) if (pid, window) == (2, 77) else None))
+        self.front = 77
+        for agent in (claude_hook.CLAUDE, claude_hook.CODEX):
+            message, end = self.ask(agent=agent)
+            time.sleep(.3)
+            self.assertTrue(questions.waiting(self.home)[0].elsewhere)
+            self.hook("Notification")
+            self.assertEqual(self.posted(), [])  # the bubble has it
+            questions.answer(message.question, claude_hook.ALLOW)
+            self.assertEqual(end()["hookSpecificOutput"]["decision"], {"behavior": "allow"})
+            _, end = self.ask(agent=agent)
+            shown = True  # and now they are back in that tab
+            self.assertIsNone(end())
+            self.assertIsNone(self.hook(agent=agent))  # asked while they are there
+            shown = False
+            self.assertEqual(list((self.home / "questions").iterdir()), [])
+            for p in (self.home / "inbox").glob("*.json"):
+                p.unlink()
+
+    def test_a_title_that_is_a_moment_behind_is_no_other_tab(self):
+        looks = iter((False, True))
+        with mock.patch.object(claude_hook, "_line", lambda: [2]), mock.patch.object(claude_hook, "tab", lambda pid, window: lambda: next(looks)):
+            self.front = 77
+            self.assertFalse(claude_hook._other_tab(77)())
+            self.front = 5
+            self.assertFalse(claude_hook._other_tab(77)())  # not in that window at all
+            self.assertFalse(claude_hook._other_tab(None)())
+
     def test_waits_a_moment_for_the_window_to_be_noted(self):
         noted = self.home / "claude" / "ab-1"
         text = noted.read_text()

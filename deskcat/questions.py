@@ -12,6 +12,7 @@ from .inbox import HOME, Message
 
 STALE = 3  # seconds without a sign of the hook
 LOOK = .2
+TAB = ".tab"  # beside the question while the user is in the window it was asked in, but in another tab
 LONGEST = 700  # characters in all; more than that is better read in the agent's own window
 LINES, WIDEST = 12, 400  # and lines and characters of a command
 HARMLESS = {"command", "description", "timeout", "run_in_background"}  # what may come with one without the user having to know
@@ -43,17 +44,27 @@ def command(asked):
 
 # --- the hook's side --------------------------------------------------------------------------
 
-def wait(session, title, question, options, window=None, seconds=3000, gone=lambda: False, home=None, **more):
+def wait(session, title, question, options, window=None, seconds=3000, gone=lambda: False, home=None, other_tab=lambda: False, **more):
     """The label the user picked, or None if they didn't, and False if there was no answer of any kind in all that time.
 
+    `other_tab` says whether the user is in that window, but not where it was asked.
     `more` can have the `code` it is about, the `switch` it is shown for, and its `origin`.
     """
     path, me = _path(session, home), f"{time.time_ns()}-{os.getpid()}"
     path.parent.mkdir(parents=True, exist_ok=True)
     _write(path, {"id": me, "title": title, "question": question, "options": options, "window": window, **more})
-    until = time.monotonic() + seconds
+    until, mark = time.monotonic() + seconds, path.with_suffix(TAB)
+    try:
+        return _wait(path, me, until, gone, other_tab, mark)
+    finally:
+        _patiently(mark.unlink)
+
+
+def _wait(path, me, until, gone, other_tab, mark):
     while True:
         try:
+            if other_tab() != mark.exists():  # a file of its own, as the cat may be writing the answer to the other
+                _patiently(mark.unlink if mark.exists() else mark.touch)
             now = json.loads(path.read_text("utf-8"))
             if now["id"] != me:
                 return None  # the agent has asked something else since
@@ -80,6 +91,10 @@ def pending(session, home=None):
     return _fresh(_path(session, home))
 
 
+def in_other_tab(session, home=None):
+    return _path(session, home).with_suffix(TAB).exists()
+
+
 # --- the cat's side ---------------------------------------------------------------------------
 
 def waiting(home=None):
@@ -90,6 +105,7 @@ def waiting(home=None):
             if not _fresh(path):
                 if time.time() - path.stat().st_mtime > 60:
                     path.unlink()
+                    path.with_suffix(TAB).unlink(missing_ok=True)
                 continue
             data = json.loads(_patiently(lambda: path.read_text("utf-8")))
             if "answer" in data:
@@ -97,7 +113,7 @@ def waiting(home=None):
             window = data["window"]
             out.append(Message(str(data["title"])[:60], str(data["question"]), mark="", window=window if isinstance(window, int) else None,
                                origin=str(data.get("origin") or f"Claude {path.stem}"), code=data.get("code"),
-                               switch=str(data.get("switch") or "answer"), question=(path, data["id"]), options=[(str(l), str(d)) for l, d in data["options"]]))
+                               switch=str(data.get("switch") or "answer"), elsewhere=path.with_suffix(TAB).exists(), question=(path, data["id"]), options=[(str(l), str(d)) for l, d in data["options"]]))
         except (OSError, ValueError, KeyError, TypeError):
             pass
     return out

@@ -644,6 +644,13 @@ class Asked(Base):
         self.assertIsNone(self.show())
         self.focused.return_value = 99
         self.assertIsNotNone(self.show())
+        self.focused.return_value = 7
+        tab = self.ask().with_suffix(".tab")
+        tab.touch()  # it is that window, but another tab of it
+        self.assertIsNotNone(self.show())
+        tab.unlink()
+        self.assertIsNone(self.show())
+        self.focused.return_value = 99
         self.ask().unlink()  # answered over there
         self.assertIsNone(self.show())
 

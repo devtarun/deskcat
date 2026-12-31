@@ -117,6 +117,15 @@ def has_title(hwnd):
     return False
 
 
+def title(hwnd):
+    return ""
+
+
+def console_title(pid):
+    """What the console a process runs in calls itself, or "". Only for a process that needs no console of its own, as it loses that."""
+    return ""
+
+
 def windows_by_process():
     """{pid: [its visible windows, front to back]}"""
     return {}

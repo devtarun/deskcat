@@ -144,6 +144,19 @@ class Processes(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"shell \d+", m.origin) for m in got))
 
 
+class Consoles(unittest.TestCase):
+    def test_reads_the_title_of_another_console(self):
+        """From a process of its own, as whoever asks loses its console."""
+        hidden = subprocess.CREATE_NO_WINDOW
+        with subprocess.Popen([sys.executable, "-c", "import ctypes; ctypes.windll.kernel32.SetConsoleTitleW('✳ Tea é'); print(1, flush=True); input()"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=hidden) as other:
+            other.stdout.readline()
+            read = subprocess.run([sys.executable, "-X", "utf8", "-c", f"from deskcat import desktop as d; print([d.console_title(p) for p in ({other.pid}, 0, {other.pid})])"],
+                                  capture_output=True, encoding="utf-8", cwd=Path(watch.__file__).parent.parent, creationflags=hidden)
+            other.stdin.write(b"\n")
+        self.assertEqual((read.stdout.strip(), read.stderr), ("['✳ Tea é', '', '✳ Tea é']", ""))
+
+
 class Waiting(unittest.TestCase):
     def watcher(self, code, seconds=.4):
         run = subprocess.Popen([sys.executable, "-c", f"import time, sys; time.sleep({seconds}); sys.exit({code})"])
@@ -304,6 +317,10 @@ class Real(unittest.TestCase):
             time.sleep(.01)
         self.assertTrue(win32.user32.IsIconic(self.hwnd))
         self.assertNotIn(self.hwnd, self.listed())
+
+    def test_reads_its_title(self):
+        self.root.title("Tea é")
+        self.assertEqual((desktop.title(self.hwnd), desktop.title(0)), ("Tea é", ""))
 
     def test_reads_the_desktop(self):
         rows = win32.screen_pixels(0, 0, 6, 4)

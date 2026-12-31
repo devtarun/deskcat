@@ -509,7 +509,7 @@ class App(Answers):
             for m in open:
                 if m.code and m not in wanted:
                     questions.answer(m.question)  # switched off meanwhile, and Codex only asks elsewhere once this is given up
-            open = [m for m in wanted if not (m.window and m.window == front)]
+            open = [m for m in wanted if m.elsewhere or not (m.window and m.window == front)]
         have = {m.question: m for m in self.mail if m.question}
         if not open and not have:
             return

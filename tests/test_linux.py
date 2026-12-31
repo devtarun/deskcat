@@ -261,9 +261,9 @@ class Sight(unittest.TestCase):
     def setUp(self):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.lists = {"enabled-extensions": "@as []", "disabled-extensions": f"['x@y', '{gnome.NAME}']", "button-layout": "'icon:minimize,maximize,close'"}
-        self.answer, self.version = None, "(<'50.1'>,)"
+        self.answer, self.version, self.watch = None, "(<'50.1'>,)", gnome.watch
         for target, name, value in ((gnome, "THEIRS", Path(folder, "extensions", gnome.NAME)), (gnome, "_settings", self.settings), (gnome.bus, "call", self.call),
-                                    (gnome, "PATIENCE", 0), (gnome, "_watching", None), (gnome, "_seen", None), (linux, "_last", (None, 0.0)), (linux, "_pointer", lambda: (5, 6, 0)),
+                                    (gnome, "PATIENCE", 0), (gnome, "watch", mock.Mock()), (gnome, "_watching", None), (gnome, "_seen", None), (linux, "_last", (None, 0.0)), (linux, "_pointer", lambda: (5, 6, 0)),
                                     (linux, "_size", lambda _: (1280, 800))):
             self.enterContext(mock.patch.object(target, name, value))
         self.enterContext(mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}))
@@ -302,18 +302,34 @@ class Sight(unittest.TestCase):
         gnome.switch(False)
         self.assertEqual((desktop.sight(), self.lists["enabled-extensions"], gnome.THEIRS.exists()), ("off", "['a@b']", False))
 
+    def test_switched_on_while_the_cat_is_out(self):
+        """GNOME may know it from before, and then nobody may be kept waiting for its answers."""
+        self.answer = "([1, 2, 0, 1280, 800, 7, 7, 40, 10, 50, 600, 400, 5],)"
+        with mock.patch.object(gnome, "watch", self.watch), mock.patch.object(gnome.threading, "Thread") as thread:
+            self.assertTrue(gnome.switch(True))
+        thread.return_value.start.assert_called_once_with()
+        gnome._seen = gnome._look()
+        looks = len(self.told)
+        for _ in range(9):
+            desktop.cursor(), desktop.frame(7), desktop.open_windows(()), desktop.minimize_button(7, 1), desktop.focused()
+        self.assertEqual(len(self.told), looks)
+
+    def test_nothing_to_switch_off(self):
+        self.lists.clear()  # as without GNOME
+        self.assertFalse(gnome.switch(False))
+
     def test_only_offered_where_it_works(self):
         self.version = "(<'51.0'>,)"
-        self.assertIsNone(desktop.sight())
+        self.assertEqual(desktop.sight(), "no")
         gnome._version.cache_clear()
         self.version = None  # GNOME is busy, which isn't remembered
-        self.assertIsNone(desktop.sight())
+        self.assertEqual(desktop.sight(), "no")
         self.version = "(<'50.1'>,)"
         self.assertEqual(desktop.sight(), "off")
         with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "KDE"}):
-            self.assertIsNone(desktop.sight())
+            self.assertEqual(desktop.sight(), "no")
         with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}):
-            self.assertIsNone(desktop.sight())
+            self.assertEqual(desktop.sight(), "no")
 
     def test_an_update_reaches_the_copy(self):
         gnome.switch(True)

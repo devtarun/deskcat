@@ -242,12 +242,11 @@ def uninstall():
     if desktop.autostart_enabled(EXE) or desktop.autostart_enabled(sys.executable):  # and not another copy of the user's
         desktop.set_autostart(False)
         lines.append("It won't come out when you sign in any more")
-    if desktop.sight() in ("on", "waiting"):
-        try:
-            desktop.set_sight(False)
+    try:
+        if desktop.set_sight(False):
             lines.append("It can't see your windows any more")
-        except OSError:
-            lines.append("Its GNOME extension couldn't be removed. Do that in GNOME's own app for extensions")
+    except OSError:
+        lines.append("Its GNOME extension couldn't be removed. Do that in GNOME's own app for extensions")
     try:
         if place := desktop.remove_shortcut(EXE):
             lines.append(f"Removed from {place}")

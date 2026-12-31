@@ -154,9 +154,9 @@ def installed():
 
 
 def state():
-    """"on", "off", "waiting" for the user to sign in again, or None if it isn't for this desktop."""
+    """"on", "off", "waiting" for the user to sign in again, or "no" if it isn't for this desktop."""
     if not _wayland() or not _fits():
-        return None
+        return "no"
     return "off" if not installed() else "on" if _look() else "waiting"
 
 
@@ -180,7 +180,9 @@ def _list(key, on):
 
 
 def switch(on):
-    """Raises OSError if that can't be done."""
+    """Returns whether that changed anything. Raises OSError if it can't be done."""
+    if not on and not THEIRS.exists():
+        return False
     if on:
         _copy()
         _list("disabled-extensions", False)
@@ -188,8 +190,11 @@ def switch(on):
     until = time.monotonic() + PATIENCE
     while on and not _look() and time.monotonic() < until:
         time.sleep(.05)
-    if not on:
+    if on:
+        watch()  # the cat is out already, and mustn't wait for each answer
+    else:
         for file in ("extension.js", "metadata.json"):
             (THEIRS / file).unlink(missing_ok=True)
         if THEIRS.is_dir() and not any(THEIRS.iterdir()):
             THEIRS.rmdir()
+    return True

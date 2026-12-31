@@ -834,7 +834,15 @@ class Menu(Base):
         self.assertIs(row.ticked, True)
         row.do()
         self.assertEqual([c.args for c in switch.call_args_list], [(True,), (False,)])
-        switch.side_effect = OSError
+        for state, shown in (("on", True), ("off", False), ("waiting", False), ("no", False), (None, True)):  # as it is now, not as it was at the start
+            sight[0] = state
+            self.assertEqual([label in self.rows() for label in ("Climb on windows", "Minimise windows")], [shown] * 2, state)
+        self.assertNotIn("See windows", self.rows())
+        sight[0] = "no"
+        self.assertNotIn("See windows", self.rows())
+        a.settings["furniture"] = False
+        self.assertFalse(self.rows()["Climb"].enabled)
+        sight[0], switch.side_effect = "off", OSError
         self.rows()["See windows"].do()
         self.assertFalse(a.mail[-1].ok)
 

@@ -106,7 +106,7 @@ Keep pranks reversible, and switchable from the menu. The menu is a panel (`pane
 
 **The GNOME extension** (`gnome.py`, and `extension/`, which runs inside GNOME) tells what Wayland keeps from the cat: cursor, windows, and which one the user is in. It also minimises windows and brings them up. "See windows" in the menu puts it in the user's folder of extensions and on GNOME's list (`desktop.set_sight`).
 - GNOME only looks for new extensions, and new versions of them, at sign-in. Until then `desktop.sight()` is "waiting"
-- "climb" and "prank" are in `desktop.CAN` if it was installed when the cat started
+- Linux has "climb" and "prank" in `desktop.CAN` either way, so that these settings are kept. The menu only shows them while `desktop.sight()` is "on"
 - A mistake in it can disturb the user's whole desktop, so it does as little as possible. Any program of the user can ask it too, so it doesn't tell titles
 - GNOME refuses an extension that doesn't name its version. Try it on a new one before adding that to `metadata.json`: until then the menu doesn't offer it
 - An answer takes about 4 ms, so a thread asks, 30 times a second while something moves and 5 times otherwise (`_watch`). An agent's hook asks once

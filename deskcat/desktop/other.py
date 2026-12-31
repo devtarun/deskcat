@@ -126,12 +126,16 @@ def frame(hwnd):
 
 
 def sight():
-    """Whether deskcat is allowed to see all of that: "on", "off", or "waiting" for the user to sign in again. None if it needs no asking."""
+    """Whether deskcat is allowed to see all of that: "on", "off", or "waiting" for the user to sign in again.
+
+    "no" if that can't be had here, and None if it needs no asking.
+    """
     return None
 
 
 def set_sight(on):
-    """Raises OSError if that can't be done."""
+    """Returns whether that changed anything. Raises OSError if it can't be done."""
+    return False
 
 
 def fullscreen_app():

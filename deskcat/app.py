@@ -752,6 +752,7 @@ class App(Answers):
         reminders = [Row(f"{ask.say(datetime.fromtimestamp(r[0]), now)}: {r[1]}", lambda r=r: self._forget_reminder(r),
                          button="Cancel it", stays=True) for r in have["reminders"]]
         starts, sight = desktop.autostart_enabled(), desktop.sight()
+        sees = sight in (None, "on")
         agents = [(name, agent, claude_hook.installed(agent=agent)) for name, agent in (("Claude Code", claude_hook.CLAUDE), ("Codex", claude_hook.CODEX))]
         here = [Row(label, lambda switch=switch, agent=agent: self._answer_here(switch, agent), have["messages"], have[switch])
                 for label, switch, (_, agent, is_on) in (("Claude's questions", "answer", agents[0]), ("Claude's permissions", "allow", agents[0]),
@@ -765,7 +766,7 @@ class App(Answers):
                     Row("Nap time", self.cat.nap),
                     Row("Eat", lambda: self._feed("food"), have["furniture"]),
                     Row("Drink", lambda: self._feed("water"), have["furniture"]),
-                    Row("Climb", self.cat.climb, have["climb"] or have["furniture"]),
+                    Row("Climb", self.cat.climb, have["climb"] and sees or have["furniture"]),
                     *given("icons", Row("Take an icon", self.cat.play, have["icons"])),
                     Row("Scratch", self.cat.scratch, have["furniture"]),
                     Row("Play ball", self.cat.fetch, have["furniture"])]),
@@ -789,9 +790,9 @@ class App(Answers):
                 *([Part("Reminders", "lines", reminders, 3)] if reminders else [])],
             "Settings": [
                 Part("On my desktop, the cat may", "switches", [
-                    *([Row("See windows (sign out once)" if sight == "waiting" else "See windows", lambda: self._see(sight == "off"), ticked=sight != "off")] if sight else []),
-                    *given("climb", toggle("Climb on windows", "climb")),
-                    *given("prank", toggle("Minimise windows", "prank", have["climb"])),
+                    *([Row("See windows (sign out once)" if sight == "waiting" else "See windows", lambda: self._see(sight == "off"), ticked=sight != "off")] if sight not in (None, "no") else []),
+                    *(given("climb", toggle("Climb on windows", "climb")) if sees else ()),
+                    *(given("prank", toggle("Minimise windows", "prank", have["climb"])) if sees else ()),
                     *given("icons", toggle("Play with taskbar icons", "icons")),
                     toggle("Keep a house, toys and bowls", "furniture")]),
                 Part("Answers come from", "choices", self._answer_rows(), 4),
@@ -906,7 +907,7 @@ class App(Answers):
             self.mail.append(inbox.Message("Seeing windows", "couldn't change that", False))
             return
         if on:
-            self.settings["prank"] = True  # they were switched off while they couldn't be done
+            self.settings["prank"] = True  # which is what this is for
             self._set("climb", True)
             if desktop.sight() == "waiting":
                 self.mail.append(inbox.Message("One more step", "Sign out and in again for it to work", mark=""))

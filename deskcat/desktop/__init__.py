@@ -33,13 +33,13 @@ if sys.platform == "win32":
     READY, CAN = True, EVERYTHING
 elif sys.platform == "linux":
     from .other import *  # noqa: F403
-    from .gnome import installed, state as sight, switch as set_sight  # noqa: F811
+    from .gnome import state as sight, switch as set_sight  # noqa: F811
     from .linux import (NAME, PARTIAL, PHOTOS, PROGRAM, add_shortcut, already_running, appear, apps, autostart_enabled, become_dpi_aware, bring_up,  # noqa: F811
                         claim_single_instance, clear, covered, cursor, downloads_folder, focused, font, frame, fullscreen_app, has_title,
                         idle_seconds, minimize, minimize_button, launch, mouse_down, open_file, open_windows, perch, plain, raise_above_taskbar, remove_shortcut, reveal, see_through, set_autostart, set_visible, solid,
                         title, typed, unseen, vanish, windows_by_process)
     from .proc import (battery, close_process, has_ended, open_process, outcome, processes, processor_times, time_used, wait_for, words)  # noqa: F811
-    READY, CAN = True, frozenset({"commands", "mood", "autostart"} | ({"climb", "prank"} if installed() else set()))
+    READY, CAN = True, EVERYTHING - {"icons", "files"}
 else:
     from .other import *  # noqa: F403
     READY, CAN = False, frozenset()  # READY once a cat can live here at all

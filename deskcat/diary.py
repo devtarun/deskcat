@@ -71,7 +71,7 @@ class Diary:
 
     def _mail(self):
         """The message to deliver next. While the user concentrates, only what can't wait."""
-        return next((m for m in self.mail if not self.settings["focus"] or m.reminder or m.asked or m.detail.startswith("needs")), None)
+        return next((m for m in self.mail if not self.settings["focus"] or m.reminder or m.asked or m.question or m.detail.startswith("needs")), None)
 
     def _stiff(self, now):
         """Whether it is time to get up. The end of a focus session has its own way of saying so."""

@@ -15,7 +15,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from . import __version__, ask, claude_hook, desktop, helpers, inbox, pc, trees
+from . import __version__, ask, claude_hook, desktop, helpers, inbox, pc, questions, trees
 from .brain import ASLEEP, BALL, Ball, Bowl, Cat, Dangle, World, on_tree, tree_ledges
 from .answers import Answers
 from .askbox import AskBox
@@ -43,6 +43,7 @@ SIZES = {"Small": 2, "Medium": 3, "Large": 4}
 def default_settings():
     return {"coat": "Ginger", "size": "Medium", "climb": True, "prank": True, "icons": True, "furniture": True,
             "messages": True, "downloads": True, "mood": True, "thirst": True, "breaks": True,
+            "answer": False,  # Claude's questions, in the bubble
             "name": "",  # the cat's, if it has been given one
             "helper": None,  # the AI that answers questions, as in helpers.py
             "server": None,  # address of one more, like 127.0.0.1:8080
@@ -61,7 +62,7 @@ def load_settings():
                                                           ("prank", (True, False)),
                                                           ("icons", (True, False)), ("furniture", (True, False)),
                                                           ("messages", (True, False)), ("downloads", (True, False)), ("mood", (True, False)),
-                                                          ("thirst", (True, False)), ("breaks", (True, False))) if saved.get(k) in valid})
+                                                          ("thirst", (True, False)), ("breaks", (True, False)), ("answer", (True, False))) if saved.get(k) in valid})
         settings["tree"] = trees.read(saved.get("tree"))
         settings["stash"] = [b for b in saved.get("stash", []) if isinstance(b, list) and b
                              and all(isinstance(p, str) for p in b)][:MOST]
@@ -127,7 +128,7 @@ class App(Answers):
         self.window.geometry("10x10+-9000+-9000")
         self.catching = False
         self.toy = Toy(root, KEY)
-        self.bubble = Bubble(root, KEY, self._open_message, self._dismiss, self._press_button)
+        self.bubble = Bubble(root, KEY, self._open_message, self._dismiss, self._press_button, self._pick)
         self.askbox = AskBox(root, self._asked, self._ask_closed, lambda: self.settings["helper"] and helpers.name(self.settings["helper"]),
                              lambda: self.settings["name"])
         self.panel = Panel(root, KEY, self.dpi, self._contents, self._where, lambda: self.settings["helper"] and helpers.name(self.settings["helper"]),
@@ -256,6 +257,7 @@ class App(Answers):
         self.idle = desktop.idle_seconds()
         while not self.arriving.empty():
             self._arrived(self.arriving.get())
+        self._hear_questions()
         while not self.dropped.empty():
             self._receive(self.dropped.get())
         self._sip()
@@ -498,13 +500,36 @@ class App(Answers):
         self.mail.append(message)
         self._only_latest(message.origin)
 
+    def _hear_questions(self):
+        """Have the questions agents wait with in front of the other mail, but only while the user is away from where they were asked."""
+        if not (self.settings["answer"] and self.settings["messages"]):
+            open = []
+        elif open := questions.waiting(HOME):
+            front = desktop.focused()
+            open = [m for m in open if not (m.window and m.window == front)]
+        have = {m.question: m for m in self.mail if m.question}
+        if not open and not have:
+            return
+        settled = {m.origin for m in open}  # their session's "needs your permission" was about the same thing
+        self.mail = [*(have.get(m.question, m) for m in open), *(m for m in self.mail if not m.question and not (m.asks and m.origin in settled))]
+
+    def _pick(self, message, label):
+        questions.answer(message.question, label)
+        self.mail = [m for m in self.mail if m is not message]
+
+    def _dismiss(self):
+        message = None if self.cat.thought else self._mail()
+        super()._dismiss()
+        if message and message.question:
+            questions.answer(message.question)
+
     def _only_latest(self, origin):
         """What an agent's session or a shell said before is old news once it says something else.
 
         A failure stays until it is dismissed, or there is newer word under the same title.
         """
         if origin:
-            *old, last = [m for m in self.mail if m.origin == origin]
+            *old, last = [m for m in self.mail if m.origin == origin and not m.question]
             newer = {last.title}
             for m in reversed(old):
                 if not m.failed or m.title in newer:
@@ -756,6 +781,8 @@ class App(Answers):
                     *given("commands", toggle("A long command ends", "messages")),
                     *(Row(f"{name} is done", lambda agent=agent, on=not is_on: self._connect_agent(agent, on), have["messages"], is_on)
                       for name, agent, is_on in agents)]),
+                *([Part("Let me answer in the bubble", "switches", [
+                    Row("Claude's questions", self._answer_here, have["messages"], have["answer"])])] if agents[0][2] else []),
                 Part("", "lines", [Row(f"Downloads folder: {folder}", soon(self._choose_folder), have["downloads"], button="Change")]),
                 *([Part("Reminders", "lines", reminders, 3)] if reminders else [])],
             "Settings": [
@@ -867,6 +894,11 @@ class App(Answers):
                 self.mail.append(inbox.Message("One more step in Codex", "Type /hooks there and trust deskcat", mark=""))
         except (OSError, ValueError, AttributeError, TypeError):
             self.mail.append(inbox.Message(agent.name, "couldn't update its settings", False))
+
+    def _answer_here(self):
+        self._set("answer", not self.settings["answer"])
+        if self.settings["answer"]:
+            self._connect_agent(claude_hook.CLAUDE, True)  # it may have been connected before there was a hook for this
 
     def _set(self, field, value):
         self.settings[field] = value

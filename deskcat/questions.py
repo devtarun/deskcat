@@ -1,0 +1,130 @@
+"""Questions of an agent that the user can answer in the cat's bubble. No Tk in here.
+
+The agent's hook leaves a file for each and waits. It keeps the file fresh meanwhile, so one that has gone stale belongs to a hook
+that was stopped, and nobody would hear the answer. The agent asks in its own window as well, and whichever is answered first counts.
+"""
+
+import json
+import os
+import time
+
+from .inbox import HOME, Message
+
+STALE = 3  # seconds without a sign of the hook
+LOOK = .2
+LONGEST = 700  # characters in all; more than that is better read in the agent's own window
+
+
+def fits(asked):
+    """(question, [(label, description)]) if the bubble can show it whole, else None. `asked` is what the agent gave its tool."""
+    try:
+        one, = asked["questions"]
+        question, options = one["question"], [(o["label"], o.get("description") or "") for o in one["options"]]
+        if one.get("multiSelect") or any(o.get("preview") for o in one["options"]):
+            return None
+        words = [question, *(word for option in options for word in option)]
+        if all(isinstance(w, str) for w in words) and question and options and all(label for label, _ in options) and sum(map(len, words)) <= LONGEST:
+            return question, options
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass
+    return None
+
+
+# --- the hook's side --------------------------------------------------------------------------
+
+def wait(session, title, question, options, window=None, seconds=3000, gone=lambda: False, home=None):
+    """The label the user picked, or None if they didn't, and False if there was no answer of any kind in all that time."""
+    path, me = _path(session, home), f"{time.time_ns()}-{os.getpid()}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write(path, {"id": me, "title": title, "question": question, "options": options, "window": window})
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            now = json.loads(path.read_text("utf-8"))
+            if now["id"] != me:
+                return None  # the agent has asked something else since
+            if "answer" in now:
+                _patiently(path.unlink)
+                return now["answer"]
+            if gone() or time.monotonic() > until:
+                _patiently(path.unlink)
+                return None if gone() else False
+            os.utime(path)
+        except FileNotFoundError:
+            return None  # dismissed, or answered in the agent's own window
+        except PermissionError:
+            pass  # the cat is busy with it
+        time.sleep(LOOK)
+
+
+def drop(session, home=None):
+    """The session has gone on, so what it asked is settled."""
+    _patiently(_path(session, home).unlink)
+
+
+def pending(session, home=None):
+    return _fresh(_path(session, home))
+
+
+# --- the cat's side ---------------------------------------------------------------------------
+
+def waiting(home=None):
+    """A message for each question that somebody is waiting to have answered."""
+    out = []
+    for path in sorted(((home or HOME) / "questions").glob("*.json")):
+        try:
+            if not _fresh(path):
+                if time.time() - path.stat().st_mtime > 60:
+                    path.unlink()
+                continue
+            data = json.loads(_patiently(lambda: path.read_text("utf-8")))
+            if "answer" in data:
+                continue
+            window = data["window"]
+            out.append(Message(str(data["title"])[:60], str(data["question"]), mark="", window=window if isinstance(window, int) else None,
+                               origin=f"Claude {path.stem}", question=(path, data["id"]), options=[(str(l), str(d)) for l, d in data["options"]]))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return out
+
+
+def answer(question, label=None):
+    """Tell the hook what the user picked, or without a label that they won't pick here."""
+    path, asked = question
+    try:
+        data = json.loads(path.read_text("utf-8"))
+        if data["id"] != asked or "answer" in data:
+            return
+    except (OSError, ValueError, KeyError):
+        return
+    _patiently(path.unlink if label is None else lambda: _write(path, {**data, "answer": label}))
+
+
+# --- the files --------------------------------------------------------------------------------
+
+def _path(session, home):
+    return (home or HOME) / "questions" / ("".join(c for c in str(session) if c.isalnum() or c == "-") + ".json")
+
+
+def _fresh(path):
+    try:
+        return time.time() - path.stat().st_mtime < STALE
+    except OSError:
+        return False
+
+
+def _write(path, data):
+    draft = path.with_suffix(f".{os.getpid()}.tmp")
+    draft.write_text(json.dumps(data), "utf-8")
+    _patiently(lambda: draft.replace(path))
+
+
+def _patiently(do):
+    """Windows won't replace or delete a file that the other side is just reading."""
+    for _ in range(20):
+        try:
+            return do()
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            time.sleep(.01)

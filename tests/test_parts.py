@@ -77,7 +77,7 @@ class ToyPicture(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_bad_settings_fall_back_to_defaults(self):
-        default = {"coat": "Ginger", "size": "Medium", "climb": True, "prank": True, "icons": True, "furniture": True, "messages": True, "downloads": True, "folder": None, "name": "", "helper": None, "server": None, "mood": True, "thirst": True, "breaks": True,
+        default = {"coat": "Ginger", "size": "Medium", "climb": True, "prank": True, "icons": True, "furniture": True, "messages": True, "downloads": True, "folder": None, "name": "", "helper": None, "server": None, "mood": True, "thirst": True, "breaks": True, "answer": False,
                    "stash": [], "glass": [3, 0], "reminders": [], "focus": None,
                    "tree": None, "spots": {"house": .8, "tree": .92}}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(app, "HOME", Path(d)), \
@@ -288,7 +288,7 @@ class Mail(unittest.TestCase):
 
     def test_messages_say_which_session_they_are_from(self):
         for agent in (claude_hook.CLAUDE, claude_hook.CODEX):
-            for kind, now, more in (("UserPromptSubmit", 1000, {}), ("PermissionRequest", 1005, {}),
+            for kind, now, more in (("UserPromptSubmit", 1000, {}), ("PermissionRequest" if agent is claude_hook.CODEX else "Notification", 1005, {}),
                                     ("PostToolUse", 1010, {"tool_name": claude_hook.SAY, "tool_input": {"title": " Tests "}}), ("Stop", 1100, {})):
                 claude_hook.handle({"hook_event_name": kind, "session_id": "ab", "cwd": "/work/app", **more}, self.home, now, agent)
             got = inbox.collect(self.home)
@@ -302,6 +302,8 @@ class Mail(unittest.TestCase):
             claude_hook.set_installed(True, path)
         hook = json.loads(path.read_text("utf-8"))["hooks"]["Stop"][0]["hooks"][0]
         self.assertEqual((hook["command"], hook["async"]), ('"/my apps/deskcat-1.0.exe" hook', True))
+        ask, = json.loads(path.read_text("utf-8"))["hooks"]["PermissionRequest"]
+        self.assertEqual((ask["matcher"], ask["hooks"][0]["timeout"], "async" in ask["hooks"][0]), (claude_hook.ASK, claude_hook.PATIENCE, False))  # its answer is waited for
         self.assertTrue(claude_hook.installed(path))
         codex = self.home / "hooks.json"
         with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(sys, "executable", "/my apps/deskcat.exe"), \

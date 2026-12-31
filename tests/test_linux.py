@@ -329,7 +329,7 @@ class Sight(unittest.TestCase):
         with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "KDE"}):
             self.assertEqual(desktop.sight(), "no")
         with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}):
-            self.assertEqual(desktop.sight(), "no")
+            self.assertIsNone(desktop.sight())  # X tells without
 
     def test_an_update_reaches_the_copy(self):
         gnome.switch(True)
@@ -419,6 +419,54 @@ class Program(unittest.TestCase):
         while not (out := self.program.with_name("out")).exists() and time.monotonic() < until:
             time.sleep(.02)
         self.assertEqual(out.read_text().strip(), f"1 {self.program.parent}")
+
+
+
+@unittest.skipUnless(sys.platform == "linux", "only for Linux")
+class SightOfX(unittest.TestCase):
+    """What X tells where there is no Wayland, with windows as Xfce describes them."""
+
+    def setUp(self):
+        kind, does = "_NET_WM_WINDOW_TYPE", "_NET_WM_ALLOWED_ACTIONS"
+        may = {does: ["_NET_WM_ACTION_MINIMIZE"]}
+        self.windows = {  # number: (left, top, width, height) without its frame, and what it says of itself
+            1: ((0, 0, 1280, 800), {kind: [kind + "_DESKTOP"], "_NET_WM_DESKTOP": [0xFFFFFFFF]}),
+            2: ((105, 229, 600, 400), {kind: [kind + "_NORMAL"], "_NET_FRAME_EXTENTS": [5, 5, 29, 5], "_NET_WM_DESKTOP": [0], **may}),
+            3: ((175, 75, 650, 450), {"_NET_FRAME_EXTENTS": [0] * 4, "_GTK_FRAME_EXTENTS": [25] * 4, "_NET_WM_DESKTOP": [0], **may}),
+            4: ((50, 50, 300, 300), {"_NET_WM_STATE": ["_NET_WM_STATE_HIDDEN"], "_NET_WM_DESKTOP": [0]}),
+            5: ((50, 50, 300, 300), {"_NET_WM_DESKTOP": [1]}),
+            6: ((0, 0, 1280, 27), {kind: [kind + "_DOCK"], "_NET_WM_DESKTOP": [0xFFFFFFFF]}),
+            7: ((9, 9, 1, 1), {kind: [kind + "_SPLASH"]}),
+            8: ((600, 300, 200, 100), {})}
+        self.root = {"_NET_CLIENT_LIST_STACKING": list(self.windows), "_NET_CURRENT_DESKTOP": [0]}
+        self.x = mock.Mock()
+        self.x.XTranslateCoordinates.side_effect = self.translate
+        for target, name, value in ((gnome, "seen", lambda: None), (linux, "_x", lambda: (self.x, None, 0)), (linux, "_atom", lambda name: name),
+                                    (linux, "_property", lambda w, name, most=0: (self.windows[w][1] if w else self.root).get(name, [])),
+                                    (linux, "_size", lambda w: self.windows[w][0][2:])):
+            self.enterContext(mock.patch.object(target, name, value))
+        self.enterContext(mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}))
+
+        linux._is.cache_clear()
+        self.addCleanup(linux._is.cache_clear)
+
+    def translate(self, d, window, root, x, y, left, top, child):
+        left._obj.value, top._obj.value = self.windows[window][0][:2]
+        return 1
+
+    def test_those_on_screen(self):
+        self.assertEqual(desktop.open_windows({8}), [(6, (0, 0, 1280, 27), False), (3, (200, 100, 800, 500), True), (2, (100, 200, 710, 634), True)])
+        self.assertEqual((desktop.frame(3), desktop.frame(4), desktop.frame(5)), ((200, 100, 800, 500), None, None))
+
+    def test_minimising(self):
+        self.assertEqual((round(710 - desktop.minimize_button(2, 1)), desktop.minimize_button(3, 1)), (61, 800 - 97))
+        self.assertEqual((desktop.minimize_button(8, 1), desktop.minimize_button(4, 1)), (None, None))
+        desktop.minimize(2)
+        self.x.XIconifyWindow.assert_called_once_with(None, 2, 0)
+
+    def test_wayland_would_only_tell_half(self):
+        with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-0"}):
+            self.assertEqual((desktop.open_windows(()), desktop.frame(2), desktop.minimize_button(2, 1)), ([], None, None))
 
 
 if __name__ == "__main__":

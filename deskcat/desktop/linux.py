@@ -1,6 +1,7 @@
 """The screen, windows and files on Linux. Through X11, which Wayland desktops run too, but there the cat is only told
 about the windows of programs that use X11 as well, and knows the cursor only while it is over one of those.
 On GNOME an extension can tell the rest (`gnome.py`). With it, windows go by GNOME's numbers instead of X's.
+Without Wayland, X knows them all.
 
 GNOME on Wayland ignores the shape of a window except for clicks, so see-through windows are 32 bits deep, with
 the pixel of the key colour set to nothing at all. Tk can draw neither photos nor text in those: see PHOTOS and `plain`.
@@ -62,7 +63,8 @@ def _x():
               XQueryTree=(INT, P, XID, P, P, P, P), XGetGeometry=(INT, P, XID, P, P, P, P, P, P, P), XRaiseWindow=(INT, P, XID), XSetInputFocus=(INT, P, XID, INT, XID),
               XMapWindow=(INT, P, XID), XUnmapWindow=(INT, P, XID), XGetDefault=(ctypes.c_char_p, P, ctypes.c_char_p, ctypes.c_char_p),
               XGetWindowProperty=(INT, P, XID, XID, ctypes.c_long, ctypes.c_long, INT, XID, P, P, P, P, P),
-              XSendEvent=(INT, P, XID, INT, ctypes.c_long, P))
+              XSendEvent=(INT, P, XID, INT, ctypes.c_long, P), XIconifyWindow=(INT, P, XID, INT),
+              XTranslateCoordinates=(INT, P, XID, XID, INT, INT, P, P, P))
     x.XInitThreads()
     x.XSetErrorHandler(_ignore)  # a window may be gone by the time we ask about it, which would end the program
     display = x.XOpenDisplay(None)
@@ -392,26 +394,74 @@ def has_title(hwnd):
     return hwnd in look.windows if look else bool(title(hwnd))  # GNOME has only told about real ones
 
 
+def _has(window, name, *which):
+    """Whether a property that lists things has one of these."""
+    return not {_atom(w) for w in which}.isdisjoint(_property(window, name))
+
+
+@lru_cache(maxsize=256)
+def _is(window, *kinds):
+    """Whether it is one of these kinds, which a window stays."""
+    return _has(window, "_NET_WM_WINDOW_TYPE", *(f"_NET_WM_WINDOW_TYPE_{kind}" for kind in kinds))
+
+
+def _bounds(window, workspace=None):
+    """(left, top, right, bottom) of an X window as one sees it, or None if one doesn't: it is minimised, on another workspace or gone."""
+    desk = _property(window, "_NET_WM_DESKTOP", 1)
+    elsewhere = desk and desk[0] != 0xFFFFFFFF and desk != (workspace or _property(_x()[2], "_NET_CURRENT_DESKTOP", 1))
+    if elsewhere or _has(window, "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN"):
+        return None
+    x, d, root = _x()
+    (w, h), left, top, child = _size(window), INT(), INT(), XID()
+    if not w or not x.XTranslateCoordinates(d, window, root, 0, 0, *map(byref, (left, top, child))):
+        return None
+    # The desktop puts a frame around it, or the program draws its own, with a shadow that is part of the window.
+    around, shadow = (_property(window, name, 4) or [0] * 4 for name in ("_NET_FRAME_EXTENTS", "_GTK_FRAME_EXTENTS"))  # left, right, top, bottom
+    l, r, t, b = (a - s for a, s in zip(around, shadow))
+    return left.value - l, top.value - t, left.value + w + r, top.value + h + b
+
+
 def open_windows(ignore):
-    look = gnome.seen()
-    return [(number, _pixels(look, *window.bounds), True) for number, window in look.windows.items() if window.is_ & gnome.HERE] if look else []
+    if look := gnome.seen():
+        return [(number, _pixels(look, *window.bounds), True) for number, window in look.windows.items() if window.is_ & gnome.HERE]
+    out = []
+    if not os.environ.get("WAYLAND_DISPLAY"):  # where X only knows some, and would have the cat climb what is behind another
+        workspace = _property(_x()[2], "_NET_CURRENT_DESKTOP", 1)
+        for window in reversed(_property(_x()[2], "_NET_CLIENT_LIST_STACKING")):
+            if window not in ignore and not _is(window, "DESKTOP", "SPLASH") and (bounds := _bounds(window, workspace)):
+                out.append((window, bounds, not _is(window, "DOCK")))
+    return out
 
 
 def frame(hwnd):
     look = gnome.seen()
-    window = look and look.windows.get(hwnd)
+    if not look:
+        return None if os.environ.get("WAYLAND_DISPLAY") else _bounds(hwnd)
+    window = look.windows.get(hwnd)
     return _pixels(look, *window.bounds) if window and window.is_ & gnome.HERE else None
 
 
 def minimize_button(hwnd, dpi):
     look = gnome.seen()
-    window = look and look.windows.get(hwnd)
+    if not look:
+        bounds = frame(hwnd)
+        if not bounds or not _has(hwnd, "_NET_WM_ALLOWED_ACTIONS", "_NET_WM_ACTION_MINIMIZE"):
+            return None
+        # Buttons are about as wide as the title bar is high, and those of GNOME's apps are always the same.
+        return bounds[2] - 97 if _property(hwnd, "_GTK_FRAME_EXTENTS", 4) else bounds[2] - 2.1 * (_property(hwnd, "_NET_FRAME_EXTENTS", 4) or [0, 0, 0])[2]
+    window = look.windows.get(hwnd)
     if not window or not window.is_ & gnome.MINIMIZES or (at := gnome.minimize_button(window.bounds[2])) is None:
         return None
     return _pixels(look, at)[0]
 
 
-minimize = gnome.minimize
+def minimize(hwnd):
+    if gnome.seen():
+        gnome.minimize(hwnd)
+        return
+    x, d, _ = _x()
+    x.XIconifyWindow(d, hwnd, 0)
+    x.XFlush(d)
 
 
 class _Message(ctypes.Structure):

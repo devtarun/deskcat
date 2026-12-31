@@ -154,7 +154,9 @@ def installed():
 
 
 def state():
-    """"on", "off", "waiting" for the user to sign in again, or "no" if it isn't for this desktop."""
+    """"on", "off", "waiting" for the user to sign in again, or "no" if it isn't for this desktop. None on X11, which tells everyone."""
+    if not os.environ.get("WAYLAND_DISPLAY"):
+        return None
     if not _wayland() or not _fits():
         return "no"
     return "off" if not installed() else "on" if _look() else "waiting"

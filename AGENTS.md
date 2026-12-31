@@ -95,18 +95,20 @@ Keep pranks reversible, and switchable from the menu. The menu is a panel (`pane
 - GNOME takes no notice of the shape of a window when drawing it. So see-through windows are 32 bits deep, with the key colour changed to one that is fully clear (`clear`). Tk can't draw photos with holes or any text in those, hence a bitmap for each colour (`PHOTOS`)
 - Clicks go through only where `solid` hasn't said that something is drawn. That has to be told to the outer window, as Tk wraps each in another one that exists once it has been shown (`_outer`)
 - A window without a frame can't get the keyboard, and any other is always behind those. So the menu and the ask box have a companion of one pixel which gets it and passes it on (`typed`). It must have it again before it leaves, or the desktop doesn't give it back to the app the user was in (`vanish`)
-- The cursor is only known while it is over one of the cat's windows, and Wayland apps can't be seen at all. That is what the extension is for
+- On Wayland the cursor is only known while it is over one of the cat's windows, and Wayland apps can't be seen at all. That is what the extension is for
+- Without Wayland, X tells all of it, tried on Xfce 4.20: there the cat climbs and minimises with no extension, and `desktop.sight()` is None. Programs that draw their own title bar count its shadow as part of their window (`_bounds`). No one tells where the buttons are, so `minimize_button` goes by the usual places
+- Each question to X can take half a millisecond, so ask as few as possible for each window
 
 **Processes on Linux** (`proc.py`) come from `/proc`, tried on the same Ubuntu:
 - Only its parent is told how a process ended. Linux 6.15 and later tell others too (`PIDFD_GET_INFO`, as long as the pidfd was opened while it ran). On older ones `outcome` gives None and the cat says "ended after"
 - A process has no end time once it is gone, so it is noted when `wait_for` sees it end
 - The kernel keeps 15 letters of a name, and a script run by an interpreter goes by either name. `_name` and `_script` turn both into the script's, so that `codex`, `npm` and `./build.sh` are recognised
 - Wayland doesn't say who has windows. A program started from a terminal counts as an app if it has loaded GTK, Qt or Tk (`draws`)
-- Without a window to go by, the cat can't tell which terminal the user is in, so without the extension permissions are left to the terminal there
+- Without a window to go by, the cat can't tell which terminal the user is in, so on Wayland without the extension permissions are left to the terminal
 
 **The GNOME extension** (`gnome.py`, and `extension/`, which runs inside GNOME) tells what Wayland keeps from the cat: cursor, windows, and which one the user is in. It also minimises windows and brings them up. "See windows" in the menu puts it in the user's folder of extensions and on GNOME's list (`desktop.set_sight`).
 - GNOME only looks for new extensions, and new versions of them, at sign-in. Until then `desktop.sight()` is "waiting"
-- Linux has "climb" and "prank" in `desktop.CAN` either way, so that these settings are kept. The menu only shows them while `desktop.sight()` is "on"
+- Linux has "climb" and "prank" in `desktop.CAN` either way, so that these settings are kept. The menu only shows them while `desktop.sight()` is "on" or None
 - A mistake in it can disturb the user's whole desktop, so it does as little as possible. Any program of the user can ask it too, so it doesn't tell titles
 - GNOME refuses an extension that doesn't name its version. Try it on a new one before adding that to `metadata.json`: until then the menu doesn't offer it
 - An answer takes about 4 ms, so a thread asks, 30 times a second while something moves and 5 times otherwise (`_watch`). An agent's hook asks once

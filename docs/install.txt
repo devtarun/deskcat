@@ -1,7 +1,7 @@
 Install deskcat, a pixel-art cat for the desktop, and connect it to yourself.
 Source: https://github.com/devtarun/deskcat (free and open source, MIT licence)
 
-1. Check that this is Windows, or Linux on a 64-bit Intel or AMD processor. If it is neither, stop and tell me. If it is WSL, stop too, and tell me to do this from Windows.
+1. Check that this is Windows, or Linux on a 64-bit Intel or AMD processor. If it is neither, stop and tell me. Linux also needs glibc 2.35 or newer, as in Ubuntu 22.04 and Debian 12: check with ldd --version, and if it is older or another C library, stop and tell me. If it is WSL, stop too, and tell me to do this from Windows.
 2. Download the file for this system and its .sha256 into a new temporary folder, and check that the SHA-256 matches. If it doesn't, delete them, stop and tell me.
    Windows: https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe
    https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe.sha256

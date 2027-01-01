@@ -163,7 +163,7 @@ PS C:\work&gt; <span class="caret"></span></pre>
                 ></i>
               </div>
               <h3>Fishes for icons</h3>
-              <p>Hooks one out of the taskbar, plays with it, puts it back.</p>
+              <p>On Windows, hooks one out of the taskbar, plays with it, puts it back.</p>
             </article>
             <article data-for="ball furniture">
               <div class="spot">
@@ -634,7 +634,9 @@ PS C:\work&gt; <span class="caret"></span></pre>
         <div class="wrap">
           <h2>Bring a cat home</h2>
           <p class="lead">
-            For Windows, and for Linux on a 64-bit Intel or AMD processor.
+            For Windows, and for Linux on a 64-bit Intel or AMD processor, with
+            Ubuntu 22.04, Debian 12 or anything as new. Dropping files on the
+            cat and playing with taskbar icons are only for Windows so far.
           </p>
           <ol>
             <li>
@@ -678,7 +680,7 @@ PS C:\work&gt; <span class="caret"></span></pre>
               <code id="prompt">Install deskcat, a pixel-art cat for the desktop, and connect it to yourself.
 Source: https://github.com/devtarun/deskcat (free and open source, MIT licence)
 
-1. Check that this is Windows, or Linux on a 64-bit Intel or AMD processor. If it is neither, stop and tell me. If it is WSL, stop too, and tell me to do this from Windows.
+1. Check that this is Windows, or Linux on a 64-bit Intel or AMD processor. If it is neither, stop and tell me. Linux also needs glibc 2.35 or newer, as in Ubuntu 22.04 and Debian 12: check with ldd --version, and if it is older or another C library, stop and tell me. If it is WSL, stop too, and tell me to do this from Windows.
 2. Download the file for this system and its .sha256 into a new temporary folder, and check that the SHA-256 matches. If it doesn't, delete them, stop and tell me.
    Windows: https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe
    https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe.sha256
@@ -703,8 +705,9 @@ Source: https://github.com/devtarun/deskcat (free and open source, MIT licence)
             <p>
               It's the same cat. With
               <a href="https://www.python.org/downloads/">Python 3.14</a>
-              and nothing else, fetch it and double-click <code>run.pyw</code>, or on Linux run
-              <code>python3 run.pyw</code>.
+              and nothing else, fetch it and double-click <code>run.pyw</code>. On
+              Linux, also install its Tk, which is <code>python3-tk</code> on
+              Ubuntu, and run <code>python3 run.pyw</code>.
             </p>
             <div class="code">
               <code id="clone"

@@ -1,5 +1,10 @@
 # deskcat
 
+[![Latest release](https://img.shields.io/github/v/release/devtarun/deskcat)](https://github.com/devtarun/deskcat/releases)
+[![Runs on Windows and Linux](https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux-blue)](#get-a-cat)
+[![Python 3.14](https://img.shields.io/badge/python-3.14-blue)](#from-the-source)
+[![MIT licence](https://img.shields.io/github/license/devtarun/deskcat?label=licence)](#licence)
+
 A pixel-art cat that lives on your desktop, on Windows and Linux. It naps, climbs your windows, brings your reminders, and tells you when your build is done.
 
 [![The cat gallops along the taskbar, climbs a window and minimises it, fetches a ball, and says that npm test is done](docs/deskcat.gif)](https://devtarun.github.io/deskcat/)

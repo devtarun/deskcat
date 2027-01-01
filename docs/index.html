@@ -2,14 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>deskcat: a free desktop pet cat for your Windows taskbar</title>
+    <title>deskcat: a free desktop pet cat for Windows and Linux</title>
     <meta
       name="claude:search"
-      content="Landing page for deskcat, a pixel-art cat that lives on the Windows taskbar. A playable version of the cat walks along the bottom of the page: visitors pet it, pick it up, throw its ball, double-click it to ask for a reminder or a focus session, and change its coat, then read what it does and how to run it. Blue-sky pixel desktop with hills. Also known as a desktop pet, taskbar cat or neko."
+      content="Landing page for deskcat, a pixel-art cat that lives on the desktop, on Windows and Linux. A playable version of the cat walks along the bottom of the page: visitors pet it, pick it up, throw its ball, double-click it to ask for a reminder or a focus session, and change its coat, then read what it does and how to run it. Blue-sky pixel desktop with hills. Also known as a desktop pet, taskbar cat or neko."
     />
     <meta
       name="description"
-      content="A free desktop pet for Windows: a pixel-art cat that lives on your taskbar, climbs your windows, brings reminders, and tells you when your build is done."
+      content="A free desktop pet for Windows and Linux: a pixel-art cat that lives on your taskbar, climbs your windows, brings reminders, and tells you when your build is done."
     />
     <link rel="canonical" href="https://devtarun.github.io/deskcat/" />
     <meta name="robots" content="max-image-preview:large" />
@@ -17,7 +17,7 @@
     <meta property="og:site_name" content="deskcat" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://devtarun.github.io/deskcat/" />
-    <meta property="og:title" content="deskcat, a cat for your Windows taskbar" />
+    <meta property="og:title" content="deskcat, a cat for your Windows or Linux desktop" />
     <meta
       property="og:description"
       content="It naps, climbs your windows, plays fetch, and tells you when your build is done. Play with it on the page."
@@ -36,12 +36,12 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "deskcat",
-        "description": "A desktop pet for Windows: a pixel-art cat that lives on your taskbar, climbs your windows, brings your reminders, and tells you when your build is done.",
+        "description": "A desktop pet for Windows and Linux: a pixel-art cat that lives on your taskbar, climbs your windows, brings your reminders, and tells you when your build is done.",
         "url": "https://devtarun.github.io/deskcat/",
         "image": "https://devtarun.github.io/deskcat/social.png",
         "applicationCategory": "DesktopEnhancementApplication",
-        "operatingSystem": "Windows",
-        "downloadUrl": "https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe",
+        "operatingSystem": "Windows, Linux",
+        "downloadUrl": ["https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe", "https://github.com/devtarun/deskcat/releases/latest/download/deskcat-linux"],
         "license": "https://github.com/devtarun/deskcat/blob/main/LICENSE",
         "sameAs": "https://github.com/devtarun/deskcat",
         "isAccessibleForFree": true,
@@ -67,13 +67,14 @@
         <div>
           <h1>A small cat for the top of your taskbar</h1>
           <p>
-            deskcat is a free desktop pet for Windows, with Linux coming soon.
+            deskcat is a free desktop pet for Windows and Linux.
             The cat naps, climbs your windows, bats your icons about, and tells
             you when your build is done or it's time to call mum.
           </p>
           <p class="go">
             <a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe">Download for Windows</a>
-            <a class="other" href="#get">Other ways to get it</a>
+            <a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-linux">For Linux</a>
+            <a class="other" href="#get">Other ways</a>
           </p>
           <p class="hint">
             There's one at the bottom of this page, too. Pet the cat, pick it
@@ -162,7 +163,7 @@ PS C:\work&gt; <span class="caret"></span></pre>
                 ></i>
               </div>
               <h3>Fishes for icons</h3>
-              <p>Hooks one out of the taskbar, plays with it, puts it back.</p>
+              <p>On Windows, hooks one out of the taskbar, plays with it, puts it back.</p>
             </article>
             <article data-for="ball furniture">
               <div class="spot">
@@ -633,12 +634,15 @@ PS C:\work&gt; <span class="caret"></span></pre>
         <div class="wrap">
           <h2>Bring a cat home</h2>
           <p class="lead">
-            You need Windows for now. Linux support is coming soon.
+            For Windows, and for Linux on a 64-bit Intel or AMD processor, with
+            Ubuntu 22.04, Debian 12 or anything as new. Dropping files on the
+            cat and playing with taskbar icons are only for Windows so far.
           </p>
           <ol>
             <li>
               <h3>Download the cat</h3>
-              <p><a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe">Download for Windows</a></p>
+              <p><a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe">Download for Windows</a>
+                <a class="button" href="https://github.com/devtarun/deskcat/releases/latest/download/deskcat-linux">For Linux</a></p>
               <p>
                 One file of about 11 MB. There's nothing else to install.
               </p>
@@ -650,12 +654,18 @@ PS C:\work&gt; <span class="caret"></span></pre>
                 on your taskbar. Windows may warn you first, as the file isn't
                 signed yet.
               </p>
+              <p>
+                On Linux, open a terminal where the file is and type
+                <code>chmod +x deskcat-linux</code>, then
+                <code>./deskcat-linux install</code>.
+              </p>
             </li>
             <li>
               <h3>Have it there every day</h3>
               <p>
-                Right-click the cat and switch on Start with Windows, under
-                Settings. To see the cat off, choose Goodbye there.
+                Right-click the cat and switch on Start with Windows, or Start
+                with Linux, under Settings. On GNOME, also switch on "See
+                windows" there, so that the cat can climb them. To see the cat off, choose Goodbye there.
               </p>
             </li>
           </ol>
@@ -667,21 +677,26 @@ PS C:\work&gt; <span class="caret"></span></pre>
               you.
             </p>
             <div class="code">
-              <code id="prompt">Install deskcat, a pixel-art cat for the Windows taskbar, and connect it to yourself.
+              <code id="prompt">Install deskcat, a pixel-art cat for the desktop, and connect it to yourself.
 Source: https://github.com/devtarun/deskcat (free and open source, MIT licence)
 
-1. Check that this is Windows. If it isn't, stop and tell me.
-2. Download these two files into a new temporary folder, and check that the SHA-256 matches. If it doesn't, delete them, stop and tell me.
-   https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe
+1. Check that this is Windows, or Linux on a 64-bit Intel or AMD processor. If it is neither, stop and tell me. Linux also needs glibc 2.35 or newer, as in Ubuntu 22.04 and Debian 12: check with ldd --version, and if it is older or another C library, stop and tell me. If it is WSL, stop too, and tell me to do this from Windows.
+2. Download the file for this system and its .sha256 into a new temporary folder, and check that the SHA-256 matches. If it doesn't, delete them, stop and tell me.
+   Windows: https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe
    https://github.com/devtarun/deskcat/releases/latest/download/deskcat-stable.exe.sha256
-   The .exe isn't signed. If Windows or an antivirus blocks it, stop and tell me what it said. Don't switch off any protection or work around it.
-3. In PowerShell, run the file you downloaded with: install | Out-String
-   This copies it to %LOCALAPPDATA%\Programs\deskcat, adds it to the Start menu and lets the cat out. Without "| Out-String", PowerShell doesn't wait for it or show what it says, so add that to every command here.
-4. From now on use the installed copy: &amp; "$env:LOCALAPPDATA\Programs\deskcat\deskcat.exe"
+   Linux: https://github.com/devtarun/deskcat/releases/latest/download/deskcat-linux
+   https://github.com/devtarun/deskcat/releases/latest/download/deskcat-linux.sha256
+   Neither is signed. If the system or an antivirus blocks it, stop and tell me what it said. Don't switch off any protection or work around it.
+3. Run the file you downloaded with: install
+   It copies itself to a folder of mine, adds the cat to my apps and lets it out. It needs no administrator rights, so don't use any.
+   In PowerShell, add "| Out-String" to this and every command below, or it doesn't wait for it or show what it says. On Linux, do chmod +x on the file first.
+4. From now on use the installed copy.
+   Windows: &amp; "$env:LOCALAPPDATA\Programs\deskcat\deskcat.exe"
+   Linux: ~/.local/share/deskcat/deskcat
    Run it with "connect claude" if you are Claude Code, or "connect codex" if you are Codex. It prints everything it changes: show me that.
-5. Ask me whether the cat should come out whenever I sign in to Windows. Only if I say yes, run it with: autostart on
+5. Ask me whether the cat should come out whenever I sign in. Only if I say yes, run it with: autostart on
 6. Run it with: say "Hello" "I'm connected"
-7. Delete the files you downloaded. Then tell me to restart you, and in Codex also to type /hooks and trust deskcat's. Tell me that I can undo all of this by choosing Goodbye in the cat's menu and running the installed copy with: uninstall</code
+7. Delete the files you downloaded. Then tell me to restart you, and in Codex also to type /hooks and trust deskcat's. On Linux with GNOME, tell me that the cat can only climb windows once I switch on "See windows" under Settings in its menu, and sign out and in. Tell me that I can undo all of this by choosing Goodbye in the cat's menu and running the installed copy with: uninstall</code
               ><button data-copies="prompt" type="button">Copy</button>
             </div>
           </div>
@@ -689,8 +704,10 @@ Source: https://github.com/devtarun/deskcat (free and open source, MIT licence)
             <h3>Or run it from the source</h3>
             <p>
               It's the same cat. With
-              <a href="https://www.python.org/downloads/windows/">Python 3.14</a>
-              and nothing else, fetch it and double-click <code>run.pyw</code>.
+              <a href="https://www.python.org/downloads/">Python 3.14</a>
+              and nothing else, fetch it and double-click <code>run.pyw</code>. On
+              Linux, also install its Tk, which is <code>python3-tk</code> on
+              Ubuntu, and run <code>python3 run.pyw</code>.
             </p>
             <div class="code">
               <code id="clone"
